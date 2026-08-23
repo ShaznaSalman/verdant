@@ -1,0 +1,7 @@
+node_modules/
+web/dist/
+server/data/
+data/
+.env
+*.log
+.ui-backup/
