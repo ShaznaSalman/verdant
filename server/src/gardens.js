@@ -84,3 +84,87 @@ gardensRouter.get('/gardens/:id', (req, res) => {
   res.json({ garden: gardenOut(g), members });
 });
 
+gardensRouter.patch('/gardens/:id', h(async (req, res) => {
+  const g = gardenFor(req.params.id, req.user.id);
+  const n = cleanGarden(req.body, g);
+  const moved = n.lat !== g.lat || n.lon !== g.lon;
+  run(`UPDATE gardens SET name = ?, setting = ?, lat = ?, lon = ?, location_name = ?, soil_type = ?, soil_details = ?, sun_exposure = ? WHERE id = ?`,
+    n.name, n.setting, n.lat, n.lon, n.location_name, n.soil_type, n.soil_details, n.sun_exposure, g.id);
+  if (moved) await fillAuto(g.id);
+  res.json({ garden: gardenOut(gardenFor(g.id, req.user.id)) });
+}));
+
+gardensRouter.delete('/gardens/:id', (req, res) => {
+  const g = gardenFor(req.params.id, req.user.id);
+  if (g.role !== 'owner') throw new HttpError(403, 'Only the owner can delete this garden.');
+  run('DELETE FROM gardens WHERE id = ?', g.id);
+  res.json({ ok: true });
+});
+
+gardensRouter.post('/gardens/join', h(async (req, res) => {
+  const c = String(req.body.code || '').trim().toUpperCase();
+  const g = one('SELECT * FROM gardens WHERE invite_code = ?', c);
+  if (!g) throw new HttpError(404, 'That invite code didn’t match a garden. Check it and try again.');
+  const already = one('SELECT 1 AS x FROM garden_members WHERE garden_id = ? AND user_id = ?', g.id, req.user.id);
+  if (!already) {
+    run("INSERT INTO garden_members (garden_id, user_id, role) VALUES (?, ?, 'member')", g.id, req.user.id);
+    await notifyGarden(g.id, { kind: 'member', title: `${req.user.name} joined ${g.name}`, body: 'You can now care for the plants together.', url: `/garden` }, { exceptUser: req.user.id });
+  }
+  res.json({ garden: gardenOut(gardenFor(g.id, req.user.id)) });
+}));
+
+gardensRouter.post('/gardens/:id/invite/reset', (req, res) => {
+  const g = gardenFor(req.params.id, req.user.id);
+  if (g.role !== 'owner') throw new HttpError(403, 'Only the owner can change the invite code.');
+  run('UPDATE gardens SET invite_code = ? WHERE id = ?', code(), g.id);
+  res.json({ garden: gardenOut(gardenFor(g.id, req.user.id)) });
+});
+
+gardensRouter.delete('/gardens/:id/members/:userId', (req, res) => {
+  const g = gardenFor(req.params.id, req.user.id);
+  const self = req.params.userId === req.user.id;
+  if (!self && g.role !== 'owner') throw new HttpError(403, 'Only the owner can remove people.');
+  if (req.params.userId === g.owner_id) throw new HttpError(400, 'The owner can’t leave. Delete the garden instead.');
+  run('DELETE FROM garden_members WHERE garden_id = ? AND user_id = ?', g.id, req.params.userId);
+  res.json({ ok: true });
+});
+
+gardensRouter.get('/gardens/:id/weather', h(async (req, res) => {
+  const g = gardenFor(req.params.id, req.user.id);
+  if (g.lat == null) return res.json({ forecast: null, advisories: [] });
+  const forecast = await getForecast(g.lat, g.lon);
+  const plants = all('SELECT * FROM plants WHERE garden_id = ?', g.id);
+  res.json({ forecast, advisories: advisoriesForDisplay(g, forecast, plants) });
+}));
+
+gardensRouter.get('/gardens/:id/activity', (req, res) => {
+  const g = gardenFor(req.params.id, req.user.id);
+  const rows = all(`SELECT l.id, l.type, l.note, l.photo, l.created_at, p.id AS plant_id, p.nickname, p.photo AS plant_photo, u.name AS user_name
+    FROM care_logs l JOIN plants p ON p.id = l.plant_id LEFT JOIN users u ON u.id = l.user_id
+    WHERE p.garden_id = ? ORDER BY l.created_at DESC LIMIT 40`, g.id);
+  res.json({ activity: rows });
+});
+
+export function gardenProgress(gardenId, days = 30) {
+  days = Math.max(1, Math.min(365, days));
+  const plants = all('SELECT category, status, created_at FROM plants WHERE garden_id = ?', gardenId);
+  const tz = one('SELECT timezone FROM gardens WHERE id = ?', gardenId)?.timezone;
+  const tasks = all(`SELECT t.next_due, t.active FROM care_tasks t JOIN plants p ON p.id = t.plant_id WHERE p.garden_id = ? AND t.active = 1`, gardenId);
+  const nowIso = new Date().toISOString();
+  const overdue = tasks.filter((t) => t.next_due < new Date(Date.now() - 86400000).toISOString()).length;
+  const dueNow = tasks.filter((t) => t.next_due <= nowIso).length;
+  const byCategory = {}, byStatus = {};
+  for (const p of plants) { byCategory[p.category] = (byCategory[p.category] || 0) + 1; byStatus[p.status] = (byStatus[p.status] || 0) + 1; }
+  const healthy = (byStatus.thriving || 0) + (byStatus.ok || 0);
+  return {
+    days, plantCount: plants.length, byCategory, byStatus,
+    ...careSummary(gardenId, tz, days), overdue, dueNow,
+    healthScore: plants.length ? Math.round((healthy / plants.length) * 100) : null,
+    newPlants: plants.filter((p) => p.created_at >= new Date(Date.now() - days * 86400000).toISOString().replace('T', ' ').slice(0, 19)).length,
+  };
+}
+
+gardensRouter.get('/gardens/:id/progress', (req, res) => {
+  const g = gardenFor(req.params.id, req.user.id);
+  res.json({ progress: gardenProgress(g.id, Number(req.query.days) || 30) });
+});
