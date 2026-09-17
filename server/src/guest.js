@@ -74,3 +74,42 @@ const SAMPLES = [
   },
 ];
 
+export function seedGuestGarden(userId) {
+  const gid = id();
+  const code = crypto.randomBytes(5).toString('base64url').toUpperCase().replace(/[^A-Z0-9]/g, 'X').slice(0, 7);
+  tx(() => {
+    run("INSERT INTO gardens (id, name, owner_id, invite_code, setting, soil_type) VALUES (?, 'Sample garden', ?, ?, 'mixed', 'loam')", gid, userId, code);
+    run("INSERT INTO garden_members (garden_id, user_id, role) VALUES (?, ?, 'owner')", gid, userId);
+    SAMPLES.forEach((s, i) => {
+      const pid = id();
+      run(`INSERT INTO plants (id, garden_id, created_by, nickname, common_name, scientific_name, category, spot, indoor, planted_on, profile)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, date('now', ?), ?)`, pid, gid, userId, s.nickname, s.common_name, s.scientific_name, s.category, s.spot, s.indoor, `-${(i + 1) * 9} days`, JSON.stringify(s.profile));
+      if (s.spot) ensureSpot(gid, s.spot, s.indoor);
+      defaultTasks(s.profile, s.category, !!s.indoor, 'UTC').forEach((t, j) => {
+        // Make a couple of tasks due today so there is something to tick off.
+        const due = j === 0 && i < 2 ? new Date(Date.now() - 3600000).toISOString() : t.next_due;
+        run('INSERT INTO care_tasks (id, plant_id, type, label, interval_days, next_due, weather_aware) VALUES (?, ?, ?, ?, ?, ?, ?)', id(), pid, t.type, t.label, t.interval_days, due, t.weather_aware);
+      });
+      run("INSERT INTO care_logs (id, plant_id, user_id, type, note) VALUES (?, ?, ?, 'added', ?)", id(), pid, userId, `Added ${s.nickname} to Sample garden`);
+    });
+    // A few packets and one tray on the go, so the Seeds page has something to show.
+    for (const [guide, name, category, count] of [['tomato', 'Tomato', 'vegetable', 24], ['zinnia', 'Zinnia', 'flower', 40], ['coriander', 'Coriander', 'herb', 60]])
+      run('INSERT INTO seeds (id, garden_id, guide, name, category, count) VALUES (?, ?, ?, ?, ?, ?)', id(), gid, guide, name, category, count);
+    run("INSERT INTO sowings (id, garden_id, guide, name, category, place, count, sown_on) VALUES (?, ?, 'marigold', 'Marigold', 'flower', 'tray', 6, date('now', '-5 days'))", id(), gid);
+  });
+  return gid;
+}
+
+/** Removes guest accounts (and the gardens they own) that are older than `days`. */
+export function cleanupGuests(days = 7) {
+  const old = all(`SELECT id FROM users WHERE is_guest = 1 AND created_at < datetime('now', ?)`, `-${days} days`);
+  for (const { id: uid } of old) {
+    tx(() => {
+      run('DELETE FROM gardens WHERE owner_id = ?', uid);
+      run('UPDATE care_logs SET user_id = NULL WHERE user_id = ?', uid);
+      run('UPDATE plants SET created_by = NULL WHERE created_by = ?', uid);
+      run('DELETE FROM users WHERE id = ?', uid);
+    });
+  }
+  return old.length;
+}
