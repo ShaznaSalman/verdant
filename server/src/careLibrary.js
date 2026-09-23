@@ -148,3 +148,85 @@ export const LIBRARY = {
   olea: e('tree', 10, 'full_sun', 8, [-7, 15, 30, 40], 'low', ['sandy', 'well-draining soil'], [6.5, 8.5], 60, 'easy', 'perennial', 600, 'slow', null, 'Pick green or black olives; they must be cured before eating.', SAFE),
 };
 
+// When the genus isn't in the library, the family tells us the category and a sensible default.
+export const FAMILY_CATEGORY = {
+  Cactaceae: 'succulent', Crassulaceae: 'succulent', Asphodelaceae: 'succulent', Aizoaceae: 'succulent', Agavaceae: 'succulent',
+  Lamiaceae: 'herb', Apiaceae: 'herb',
+  Araceae: 'houseplant', Marantaceae: 'houseplant', Polypodiaceae: 'houseplant', Nephrolepidaceae: 'houseplant', Bromeliaceae: 'houseplant', Piperaceae: 'houseplant', Asparagaceae: 'houseplant',
+  Poaceae: 'grass', Cyperaceae: 'grass',
+  Orchidaceae: 'flower', Asteraceae: 'flower', Rosaceae: 'flower', Ranunculaceae: 'flower', Liliaceae: 'flower', Amaryllidaceae: 'flower', Iridaceae: 'flower', Geraniaceae: 'flower', Malvaceae: 'flower', Apocynaceae: 'flower', Ericaceae: 'flower', Begoniaceae: 'flower', Violaceae: 'flower', Oleaceae: 'flower', Verbenaceae: 'flower',
+  Solanaceae: 'vegetable', Cucurbitaceae: 'vegetable', Brassicaceae: 'vegetable', Fabaceae: 'vegetable', Amaranthaceae: 'vegetable',
+  Rutaceae: 'fruit', Musaceae: 'fruit', Anacardiaceae: 'fruit', Myrtaceae: 'fruit', Vitaceae: 'fruit', Caricaceae: 'fruit',
+  Moraceae: 'tree', Pinaceae: 'tree', Cupressaceae: 'tree', Fagaceae: 'tree', Sapindaceae: 'tree', Betulaceae: 'tree', Salicaceae: 'tree', Arecaceae: 'tree', Magnoliaceae: 'tree',
+};
+
+const DEFAULTS = {
+  vegetable: e('vegetable', 2, 'full_sun', 6, [8, 16, 28, 33], 'medium', LOAM, [6, 7], 21, 'moderate', 'annual', 60, 'fast', 70, 'Harvest young and often for the best flavour.', { pets: 'Unknown: check before letting pets chew it', humans: 'Check the variety before eating' }),
+  fruit: e('fruit', 4, 'full_sun', 6, [5, 16, 30, 35], 'medium', LOAM, [6, 7], 30, 'moderate', 'perennial', 200, 'medium', null, 'Pick fruit when fully coloured and slightly soft.', { pets: 'Unknown: check before letting pets eat it', humans: 'Check the variety before eating' }),
+  herb: e('herb', 3, 'full_sun', 6, [5, 15, 27, 32], 'medium', LOAM, [6, 7.5], 30, 'easy', 'perennial', 40, 'medium', 60, 'Snip leaves from the tips as needed.', { pets: 'Unknown: check before letting pets chew it', humans: 'Check before eating' }),
+  flower: e('flower', 3, 'full_sun', 6, [5, 15, 27, 32], 'medium', LOAM, [6, 7], 21, 'moderate', 'perennial', 60, 'medium', null, null, { pets: 'Unknown: check before letting pets chew it', humans: 'Not for eating unless you know it’s safe' }),
+  houseplant: e('houseplant', 7, 'bright_indirect', 0, [12, 18, 27, 30], 'medium', POT, [6, 7], 30, 'moderate', 'perennial', 60, 'medium', null, null, { pets: 'Many houseplants are toxic: keep out of reach until you’re sure', humans: 'Not for eating' }),
+  succulent: e('succulent', 14, 'full_sun', 6, [5, 18, 30, 38], 'low', GRIT, [6, 7.5], 60, 'easy', 'perennial', 30, 'slow', null, null, { pets: 'Unknown: some succulents are toxic, so keep out of reach', humans: 'Not for eating' }),
+  tree: e('tree', 7, 'full_sun', 6, [-5, 15, 28, 35], 'medium', LOAM, [6, 7.5], 60, 'moderate', 'perennial', 600, 'slow', null, null, { pets: 'Unknown: check before letting pets chew it', humans: 'Check before eating any part' }),
+  grass: e('grass', 4, 'full_sun', 6, [-5, 15, 28, 35], 'low', LOAM, [6, 7.5], 45, 'easy', 'perennial', 80, 'fast', null, null, { pets: 'Generally safe', humans: 'Not for eating' }),
+  other: e('other', 4, 'partial_sun', 4, [5, 15, 27, 32], 'medium', LOAM, [6, 7], 30, 'moderate', 'perennial', 60, 'medium', null, null, { pets: 'Unknown: check before letting pets chew it', humans: 'Not for eating unless you know it’s safe' }),
+};
+
+/** Finds the best library entry for a scientific name, genus or family. */
+export function lookup({ scientific, genus, family }) {
+  const sci = (scientific || '').toLowerCase().split(' ').slice(0, 2).join(' ');
+  const g = (genus || sci.split(' ')[0] || '').toLowerCase();
+  if (LIBRARY[sci]) return { entry: LIBRARY[sci], match: 'species' };
+  if (LIBRARY[g]) return { entry: LIBRARY[g], match: 'genus' };
+  const cat = FAMILY_CATEGORY[family] || 'other';
+  return { entry: DEFAULTS[cat], match: 'family' };
+}
+
+// Common names that people type, mapped to library keys (for "add by name" without Claude).
+export const NAMES = {
+  'water lily': 'nymphaea', waterlily: 'nymphaea', olu: 'nymphaea', manel: 'nymphaea', lotus: 'nelumbo', nelum: 'nelumbo', 'water snowflake': 'nymphoides', kumudu: 'nymphoides', 'floating heart': 'nymphoides',
+  'water hyacinth': 'pontederia', 'water lettuce': 'pistia', papyrus: 'cyperus', 'umbrella sedge': 'cyperus',
+  basil: 'ocimum', mint: 'mentha', rosemary: 'salvia rosmarinus', thyme: 'thymus', sage: 'salvia', parsley: 'petroselinum',
+  coriander: 'coriandrum', cilantro: 'coriandrum', lemongrass: 'cymbopogon', lavender: 'lavandula', chives: 'allium', onion: 'allium', garlic: 'allium',
+  tomato: 'solanum lycopersicum', 'cherry tomato': 'solanum lycopersicum', eggplant: 'solanum melongena', brinjal: 'solanum melongena', aubergine: 'solanum melongena',
+  potato: 'solanum tuberosum', chilli: 'capsicum', chili: 'capsicum', pepper: 'capsicum', 'bell pepper': 'capsicum', capsicum: 'capsicum',
+  cucumber: 'cucumis sativus', pumpkin: 'cucurbita', zucchini: 'cucurbita', courgette: 'cucurbita', squash: 'cucurbita', lettuce: 'lactuca', spinach: 'spinacia',
+  cabbage: 'brassica', broccoli: 'brassica', cauliflower: 'brassica', kale: 'brassica', carrot: 'daucus', beans: 'phaseolus', bean: 'phaseolus', peas: 'pisum', pea: 'pisum',
+  okra: 'abelmoschus', "lady's finger": 'abelmoschus', beetroot: 'beta', chard: 'beta', radish: 'raphanus',
+  strawberry: 'fragaria', lemon: 'citrus', lime: 'citrus', orange: 'citrus', mango: 'mangifera', banana: 'musa', papaya: 'carica', grape: 'vitis',
+  raspberry: 'rubus', blackberry: 'rubus', blueberry: 'vaccinium', fig: 'ficus carica', guava: 'psidium', 'passion fruit': 'passiflora edulis',
+  rose: 'rosa', hibiscus: 'hibiscus', sunflower: 'helianthus', marigold: 'tagetes', bougainvillea: 'bougainvillea', jasmine: 'jasminum', chrysanthemum: 'chrysanthemum',
+  dahlia: 'dahlia', tulip: 'tulipa', orchid: 'phalaenopsis', 'moth orchid': 'phalaenopsis', petunia: 'petunia', zinnia: 'zinnia', geranium: 'pelargonium',
+  hydrangea: 'hydrangea', gardenia: 'gardenia', lantana: 'lantana',
+  monstera: 'monstera', pothos: 'epipremnum', 'money plant': 'epipremnum', 'snake plant': 'dracaena', sansevieria: 'dracaena', dracaena: 'dracaena',
+  'rubber plant': 'ficus', 'fiddle leaf fig': 'ficus', ficus: 'ficus', 'peace lily': 'spathiphyllum', 'spider plant': 'chlorophytum', 'zz plant': 'zamioculcas',
+  philodendron: 'philodendron', calathea: 'calathea', anthurium: 'anthurium', begonia: 'begonia', dieffenbachia: 'dieffenbachia', aglaonema: 'aglaonema',
+  peperomia: 'peperomia', 'boston fern': 'nephrolepis', fern: 'nephrolepis', ivy: 'hedera',
+  aloe: 'aloe', 'aloe vera': 'aloe', echeveria: 'echeveria', 'jade plant': 'crassula', jade: 'crassula', haworthia: 'haworthia', kalanchoe: 'kalanchoe', sedum: 'sedum',
+  cactus: 'opuntia', 'prickly pear': 'opuntia', olive: 'olea',
+};
+
+export function lookupByName(name) {
+  const raw = (name || '').toLowerCase().trim();
+  const forms = [...new Set([raw, raw.replace(/es$/, ''), raw.replace(/s$/, '')])];
+  const words = Object.entries(NAMES).filter(([k]) => k.length >= 4).sort((a, b) => b[0].length - a[0].length);
+  for (const n of forms) {
+    // Exact match first; then a whole-word match on longer names only, so "sweet pea" never matches "pea".
+    const key = NAMES[n] || words.find(([k]) => new RegExp(`\\b${k}(e?s)?\\b`).test(n))?.[1];
+    if (key) return { key, entry: LIBRARY[key] };
+  }
+  return null;
+}
+
+const title = (s) => s.replace(/\b\w/g, (c) => c.toUpperCase());
+
+/** A friendly name for a library key or a scientific name, e.g. "ocimum basilicum" -> "Basil". */
+export function displayName(scientific, genus) {
+  const sci = (scientific || '').toLowerCase().split(' ').slice(0, 2).join(' ');
+  const g = (genus || sci.split(' ')[0] || '').toLowerCase();
+  for (const key of [sci, g]) {
+    const name = Object.keys(NAMES).find((n) => NAMES[n] === key);
+    if (name) return title(name);
+  }
+  return null;
+}
