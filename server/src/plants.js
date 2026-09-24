@@ -150,3 +150,87 @@ export function harvestData(body) {
   return { amount: Math.round(amount * 100) / 100, unit };
 }
 
+export function addLog(plant, userId, { type, note, photo, data }) {
+  if (!LOG_TYPES.includes(type)) throw new HttpError(400, 'Unknown entry type.');
+  const task = one('SELECT * FROM care_tasks WHERE plant_id = ? AND type = ? AND active = 1 ORDER BY next_due LIMIT 1', plant.id, type);
+  if (task) return { task: completeTask(task, userId, note, photo, data) };
+  const lid = id();
+  run('INSERT INTO care_logs (id, plant_id, user_id, type, note, photo, data) VALUES (?, ?, ?, ?, ?, ?, ?)', lid, plant.id, userId, type, note ?? null, photo ?? null, data ? JSON.stringify(data) : null);
+  if (photo && (type === 'photo' || !plant.photo)) run('UPDATE plants SET photo = ? WHERE id = ?', photo, plant.id);
+  return { log: one('SELECT * FROM care_logs WHERE id = ?', lid) };
+}
+
+plantsRouter.post('/plants/:id/logs', (req, res) => {
+  const p = plantFor(req.params.id, req.user.id);
+  const note = req.body.note ? String(req.body.note).slice(0, 2000) : null;
+  const type = String(req.body.type || 'note');
+  const data = type === 'harvest' ? harvestData(req.body) : null;
+  res.json(addLog(p, req.user.id, { type, note, photo: safePhoto(req.body.photo), data }));
+});
+
+plantsRouter.delete('/logs/:id', (req, res) => {
+  const l = one(`SELECT l.* FROM care_logs l JOIN plants p ON p.id = l.plant_id JOIN garden_members m ON m.garden_id = p.garden_id
+                 WHERE l.id = ? AND m.user_id = ?`, req.params.id, req.user.id);
+  if (!l) throw new HttpError(404, 'Entry not found.');
+  run('DELETE FROM care_logs WHERE id = ?', l.id);
+  res.json({ ok: true });
+});
+
+// --- care tasks ---
+plantsRouter.get('/tasks', (req, res) => {
+  const days = Math.min(60, Math.max(0, Number(req.query.days ?? 7)));
+  const until = new Date(Date.now() + days * 86400000).toISOString();
+  const gardenFilter = req.query.gardenId ? 'AND p.garden_id = ?' : '';
+  const rows = all(`SELECT t.*, p.nickname, p.common_name, p.scientific_name, p.indoor, p.photo, p.category, p.garden_id, g.name AS garden_name,
+      (SELECT u.name FROM care_logs l JOIN users u ON u.id = l.user_id WHERE l.plant_id = t.plant_id AND l.type = t.type ORDER BY l.created_at DESC LIMIT 1) AS last_by
+    FROM care_tasks t JOIN plants p ON p.id = t.plant_id JOIN gardens g ON g.id = p.garden_id
+    JOIN garden_members m ON m.garden_id = p.garden_id AND m.user_id = ?
+    WHERE t.active = 1 AND t.next_due <= ? ${gardenFilter} ORDER BY t.next_due`, req.user.id, until, ...(req.query.gardenId ? [req.query.gardenId] : []));
+  res.json({ tasks: rows.map(taskOut) });
+});
+
+plantsRouter.post('/plants/:id/tasks', (req, res) => {
+  const p = plantFor(req.params.id, req.user.id);
+  const g = one('SELECT timezone FROM gardens WHERE id = ?', p.garden_id);
+  const type = TASK_TYPES[req.body.type] ? req.body.type : 'custom';
+  const interval = Math.min(365, Math.max(1, Number(req.body.interval_days) || 7));
+  const label = String(req.body.label || TASK_TYPES[type]).slice(0, 40);
+  const due = req.body.next_due ? new Date(req.body.next_due).toISOString() : nineAm(localDate(g?.timezone, Number(req.body.in_days ?? 1)), g?.timezone);
+  const tid = id();
+  run('INSERT INTO care_tasks (id, plant_id, type, label, interval_days, next_due, weather_aware) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    tid, p.id, type, label, interval, due, type === 'water' && !p.indoor ? 1 : 0);
+  res.json({ task: taskOut(one('SELECT * FROM care_tasks WHERE id = ?', tid)) });
+});
+
+plantsRouter.patch('/tasks/:id', (req, res) => {
+  const t = taskFor(req.params.id, req.user.id);
+  const n = {
+    label: req.body.label != null ? String(req.body.label).slice(0, 40) : t.label,
+    interval_days: req.body.interval_days != null ? Math.min(365, Math.max(1, Number(req.body.interval_days) || t.interval_days)) : t.interval_days,
+    next_due: req.body.next_due ? new Date(req.body.next_due).toISOString() : t.next_due,
+    active: req.body.active != null ? (req.body.active ? 1 : 0) : t.active,
+    weather_aware: req.body.weather_aware != null ? (req.body.weather_aware ? 1 : 0) : t.weather_aware,
+  };
+  run('UPDATE care_tasks SET label = ?, interval_days = ?, next_due = ?, active = ?, weather_aware = ? WHERE id = ?',
+    n.label, n.interval_days, n.next_due, n.active, n.weather_aware, t.id);
+  res.json({ task: taskOut(one('SELECT * FROM care_tasks WHERE id = ?', t.id)) });
+});
+
+plantsRouter.post('/tasks/:id/complete', (req, res) => {
+  const t = taskFor(req.params.id, req.user.id);
+  res.json({ task: completeTask(t, req.user.id, req.body.note ? String(req.body.note).slice(0, 500) : null, safePhoto(req.body.photo), t.type === 'harvest' ? harvestData(req.body) : null) });
+});
+
+plantsRouter.post('/tasks/:id/snooze', (req, res) => {
+  const t = taskFor(req.params.id, req.user.id);
+  const days = Math.min(14, Math.max(1, Number(req.body.days) || 1));
+  const g = one('SELECT timezone FROM gardens WHERE id = ?', t.garden_id);
+  run('UPDATE care_tasks SET next_due = ?, notified_for = NULL WHERE id = ?', nineAm(localDate(g?.timezone, days), g?.timezone), t.id);
+  res.json({ task: taskOut(one('SELECT * FROM care_tasks WHERE id = ?', t.id)) });
+});
+
+plantsRouter.delete('/tasks/:id', (req, res) => {
+  const t = taskFor(req.params.id, req.user.id);
+  run('DELETE FROM care_tasks WHERE id = ?', t.id);
+  res.json({ ok: true });
+});
