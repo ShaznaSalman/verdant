@@ -68,3 +68,49 @@ export function advisories(garden, forecast, plants) {
   return out;
 }
 
+/** One card per kind of warning (the earliest day), for showing in the app. */
+export function advisoriesForDisplay(garden, forecast, plants) {
+  const seen = new Set();
+  return advisories(garden, forecast, plants).filter((a) => !seen.has(a.kind) && seen.add(a.kind));
+}
+
+/** Shifts watering for rain and heat. Returns human-readable changes. */
+export function adjustForWeather(garden, forecast, plants) {
+  if (!forecast) return [];
+  const { date: today } = localNow(garden.timezone);
+  const t = forecast.daily.find((d) => d.date === today) || forecast.daily[0];
+  const tomorrow = forecast.daily[forecast.daily.indexOf(t) + 1];
+  const byId = Object.fromEntries(plants.map((p) => [p.id, p]));
+  const tasks = all(`SELECT t.* FROM care_tasks t JOIN plants p ON p.id = t.plant_id
+    WHERE p.garden_id = ? AND t.active = 1 AND t.type = 'water' AND t.weather_aware = 1 AND (t.adjusted_on IS NULL OR t.adjusted_on <> ?)`, garden.id, today);
+  const changes = { rain: [], heat: [] };
+  const soon = (iso, hours) => new Date(iso).getTime() <= Date.now() + hours * 3600000;
+  for (const task of tasks) {
+    const p = byId[task.plant_id];
+    if (!p || !isOutdoor(garden, p)) continue;
+    const rainy = t.rain >= 5 || (t.rainChance >= 70 && t.rain >= 3);
+    if (rainy && soon(task.next_due, 24) && tomorrow) {
+      const note = `Rain expected today (${Math.round(t.rain)} mm), so watering moved to tomorrow.`;
+      run('UPDATE care_tasks SET next_due = ?, adjusted_on = ?, adjusted_note = ? WHERE id = ?', nineAm(tomorrow.date, garden.timezone), today, note, task.id);
+      changes.rain.push(p);
+      continue;
+    }
+    const hotLimit = Math.max(32, (careOf(p).temperature?.ideal_max_c ?? 30) + 3);
+    if (t.max >= hotLimit && !soon(task.next_due, 12) && soon(task.next_due, 72)) {
+      const note = `Hot day (${Math.round(t.max)}°C), so watering moved earlier.`;
+      run('UPDATE care_tasks SET next_due = ?, adjusted_on = ?, adjusted_note = ? WHERE id = ?', new Date().toISOString(), today, note, task.id);
+      changes.heat.push(p);
+    }
+  }
+  return changes;
+}
+
+async function gardenTick(garden) {
+  const plants = all('SELECT * FROM plants WHERE garden_id = ?', garden.id);
+  const { date, hour } = localNow(garden.timezone);
+  if (hour >= 8) await remindSowings(garden, date); // seeds can be waiting before there is a single plant
+  if (!plants.length) return;
+  snapshotGarden(garden);
+  let forecast = null;
+  if (garden.lat != null) forecast = await getForecast(garden.lat, garden.lon).catch(() => null);
+
