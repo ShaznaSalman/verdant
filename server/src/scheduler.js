@@ -114,3 +114,65 @@ async function gardenTick(garden) {
   let forecast = null;
   if (garden.lat != null) forecast = await getForecast(garden.lat, garden.lon).catch(() => null);
 
+  // 1. Weather-aware schedule changes (from 6am local, once per task per day).
+  if (forecast && hour >= 6) {
+    const ch = adjustForWeather(garden, forecast, plants);
+    if (ch.rain?.length) await notifyGarden(garden.id, { kind: 'weather', title: `Rain will water ${names(ch.rain)} today`, body: 'Watering moved to tomorrow, so you can skip it today.', url: '/', dedupeKey: `rainskip:${garden.id}:${date}` });
+    if (ch.heat?.length) await notifyGarden(garden.id, { kind: 'weather', title: `Hot day: water ${names(ch.heat)} early`, body: 'Watering moved to today because of the heat. Morning is best.', url: '/', dedupeKey: `heatwater:${garden.id}:${date}` });
+  }
+
+  // 2. Weather alerts (once per alert per day).
+  if (forecast) {
+    for (const a of advisories(garden, forecast, plants).filter((x) => x.severity !== 'low' || x.kind === 'dry')) {
+      await notifyGarden(garden.id, { kind: 'weather', title: a.title, body: a.body, url: '/', dedupeKey: `wx:${garden.id}:${a.date}:${a.kind}`, urgent: a.severity === 'high' });
+    }
+  }
+
+  // 3. Care that has come due.
+  const due = all(`SELECT t.*, p.nickname FROM care_tasks t JOIN plants p ON p.id = t.plant_id
+    WHERE p.garden_id = ? AND t.active = 1 AND t.next_due <= ? AND (t.notified_for IS NULL OR t.notified_for <> t.next_due)`, garden.id, new Date().toISOString());
+  if (due.length) {
+    const title = due.length === 1 ? `${due[0].label} ${due[0].nickname}` : `${due.length} care tasks due in ${garden.name}`;
+    const body = due.length === 1
+      ? (due[0].adjusted_note || `It’s time to ${due[0].label.toLowerCase()} ${due[0].nickname}.`)
+      : due.slice(0, 5).map((d) => `${d.label} ${d.nickname}`).join(' · ');
+    await notifyGarden(garden.id, { kind: 'task', title, body, url: '/', dedupeKey: `due:${garden.id}:${due.map((d) => d.id + d.next_due).join('|').slice(0, 300)}` });
+    for (const d of due) run('UPDATE care_tasks SET notified_for = next_due WHERE id = ?', d.id);
+  }
+
+  // 5. Weekly recap on Sunday evening.
+  const weekday = new Intl.DateTimeFormat('en-US', { timeZone: garden.timezone || 'UTC', weekday: 'short' }).format(new Date());
+  if (weekday === 'Sun' && hour >= 18) {
+    const w = weekSummary(garden.id, garden.timezone);
+    const h = w.harvest;
+    const picked = [h.grams ? (h.grams >= 1000 ? `${(h.grams / 1000).toFixed(1)} kg` : `${h.grams} g`) : null, h.items ? `${h.items} picked` : null, h.bunches ? `${h.bunches} bunches` : null].filter(Boolean).join(', ');
+    const body = w.care
+      ? `${w.care} care action${w.care === 1 ? '' : 's'} on ${w.activeDays} day${w.activeDays === 1 ? '' : 's'}${picked ? `, harvested ${picked}` : ''}${w.streak > 1 ? `. ${w.streak}-day streak 🔥` : ''}. Tap to see your progress.`
+      : 'A quiet week. Check what needs doing to keep your plants happy.';
+    await notifyGarden(garden.id, { kind: 'recap', title: `Your week in ${garden.name} 🌿`, body, url: '/progress', dedupeKey: `recap:${garden.id}:${date}` });
+  }
+
+  // 4. Evening nudge if anything is more than a day overdue.
+  if (hour >= 18) {
+    const late = all(`SELECT t.label, p.nickname FROM care_tasks t JOIN plants p ON p.id = t.plant_id
+      WHERE p.garden_id = ? AND t.active = 1 AND t.next_due <= ?`, garden.id, new Date(Date.now() - 86400000).toISOString());
+    if (late.length) {
+      await notifyGarden(garden.id, { kind: 'task', title: `${late.length} plant${late.length > 1 ? 's are' : ' is'} still waiting for care`,
+        body: late.slice(0, 4).map((l) => `${l.label} ${l.nickname}`).join(' · '), url: '/', dedupeKey: `late:${garden.id}:${date}` });
+    }
+  }
+}
+
+export async function tick() {
+  for (const g of all('SELECT * FROM gardens')) {
+    try { await gardenTick(g); } catch (e) { console.warn(`scheduler: garden ${g.id}:`, e.message); }
+  }
+  await sendDigests().catch((e) => console.warn('digest:', e.message));
+  try { cleanupGuests(Number(process.env.GUEST_DAYS || 7)); } catch (e) { console.warn('guest cleanup:', e.message); }
+}
+
+export function startScheduler() {
+  const every = Number(process.env.SCHEDULER_MINUTES || 10) * 60000;
+  setTimeout(() => tick().catch(console.error), 15000);
+  return setInterval(() => tick().catch(console.error), every);
+}
