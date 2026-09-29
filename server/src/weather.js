@@ -67,3 +67,45 @@ export async function getForecast(lat, lon) {
   return data;
 }
 
+export async function searchPlaces(q) {
+  const url = new URL('https://geocoding-api.open-meteo.com/v1/search');
+  url.search = new URLSearchParams({ name: q, count: '6', language: 'en', format: 'json' });
+  const raw = await getJSON(url);
+  return (raw.results || []).map((r) => ({
+    name: [r.name, r.admin1, r.country].filter(Boolean).join(', '),
+    lat: r.latitude, lon: r.longitude, timezone: r.timezone,
+  }));
+}
+
+export async function reversePlace(lat, lon) {
+  try {
+    const url = new URL('https://nominatim.openstreetmap.org/reverse');
+    url.search = new URLSearchParams({ lat, lon, format: 'jsonv2', zoom: '10' });
+    const r = await getJSON(url, { timeout: 8000 });
+    const a = r.address || {};
+    return [a.city || a.town || a.village || a.suburb || a.county, a.state, a.country].filter(Boolean).join(', ') || null;
+  } catch { return null; }
+}
+
+// USDA soil texture triangle (percentages of sand, silt, clay).
+export function textureClass(sand, silt, clay) {
+  if (silt + 1.5 * clay < 15) return 'Sand';
+  if (silt + 1.5 * clay >= 15 && silt + 2 * clay < 30) return 'Loamy sand';
+  if ((clay >= 7 && clay < 20 && sand > 52 && silt + 2 * clay >= 30) || (clay < 7 && silt < 50 && silt + 2 * clay >= 30)) return 'Sandy loam';
+  if (clay >= 7 && clay < 27 && silt >= 28 && silt < 50 && sand <= 52) return 'Loam';
+  if ((silt >= 50 && clay >= 12 && clay < 27) || (silt >= 50 && silt < 80 && clay < 12)) return 'Silt loam';
+  if (silt >= 80 && clay < 12) return 'Silt';
+  if (clay >= 20 && clay < 35 && silt < 28 && sand > 45) return 'Sandy clay loam';
+  if (clay >= 27 && clay < 40 && sand > 20 && sand <= 45) return 'Clay loam';
+  if (clay >= 27 && clay < 40 && sand <= 20) return 'Silty clay loam';
+  if (clay >= 35 && sand > 45) return 'Sandy clay';
+  if (clay >= 40 && silt >= 40) return 'Silty clay';
+  return 'Clay';
+}
+
+const SOIL_SIMPLE = {
+  'Sand': 'sandy', 'Loamy sand': 'sandy', 'Sandy loam': 'loam', 'Loam': 'loam', 'Silt loam': 'silt',
+  'Silt': 'silt', 'Sandy clay loam': 'loam', 'Clay loam': 'clay', 'Silty clay loam': 'clay',
+  'Sandy clay': 'clay', 'Silty clay': 'clay', 'Clay': 'clay',
+};
+
