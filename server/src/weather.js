@@ -109,3 +109,67 @@ const SOIL_SIMPLE = {
   'Sandy clay': 'clay', 'Silty clay': 'clay', 'Clay': 'clay',
 };
 
+export async function getSoil(lat, lon) {
+  // Cities, coasts and water have no data, so also try points ~2-4 km away.
+  const offsets = [[0, 0], [0.02, 0], [-0.02, 0], [0, 0.02], [0, -0.02], [0.04, 0.04]];
+  for (const [dy, dx] of offsets) {
+    const r = await soilAt(lat + dy, lon + dx).catch(() => null);
+    if (r) return { ...r, nearby: dy !== 0 || dx !== 0 };
+  }
+  return null;
+}
+
+async function soilAt(lat, lon) {
+  const url = new URL('https://rest.isric.org/soilgrids/v2.0/properties/query');
+  const p = new URLSearchParams({ lon, lat, depth: '0-5cm', value: 'mean' });
+  for (const prop of ['clay', 'sand', 'silt', 'phh2o', 'soc']) p.append('property', prop);
+  url.search = p;
+  const raw = await getJSON(url, { timeout: 20000 });
+  const val = {};
+  for (const layer of raw.properties.layers) {
+    const v = layer.depths[0]?.values?.mean;
+    val[layer.name] = v == null ? null : v / (layer.unit_measure?.d_factor || 1);
+  }
+  if (val.clay == null || val.sand == null) return null; // water, city centre or no data
+  // After the d_factor, clay/sand/silt are in %, pH is pH and SOC is g/kg.
+  const { clay, sand, silt } = val;
+  const texture = textureClass(sand, silt, clay);
+  return {
+    texture, type: SOIL_SIMPLE[texture],
+    clay: Math.round(clay), sand: Math.round(sand), silt: Math.round(silt),
+    ph: val.phh2o != null ? Math.round(val.phh2o * 10) / 10 : null,
+    organicCarbon: val.soc != null ? Math.round(val.soc) : null,
+    source: 'ISRIC SoilGrids (estimate for the top 5 cm at this spot)',
+  };
+}
+
+/**
+ * Monthly climate normals for a place from the last 3 full years of Open-Meteo's historical weather:
+ * [{ month: 1..12, tmax, tmin, mean, rain (mm per month) }]. Cached for 90 days in the settings table.
+ */
+export async function getClimate(lat, lon) {
+  const { getSetting, setSetting } = await import('./db.js');
+  const key = `climate:${lat.toFixed(1)}:${lon.toFixed(1)}`;
+  const hit = getSetting(key);
+  if (hit && Date.now() - hit.at < 90 * 86400000) return hit.months;
+  const year = new Date().getUTCFullYear() - 1;
+  const url = new URL('https://archive-api.open-meteo.com/v1/archive');
+  url.search = new URLSearchParams({
+    latitude: lat, longitude: lon, start_date: `${year - 2}-01-01`, end_date: `${year}-12-31`,
+    daily: 'temperature_2m_max,temperature_2m_min,precipitation_sum', timezone: 'auto',
+  });
+  const raw = await getJSON(url, { timeout: 30000 });
+  const sums = Array.from({ length: 12 }, () => ({ tmax: 0, tmin: 0, rain: 0, n: 0 }));
+  raw.daily.time.forEach((date, i) => {
+    const m = Number(date.slice(5, 7)) - 1;
+    const tx = raw.daily.temperature_2m_max[i], tn = raw.daily.temperature_2m_min[i];
+    if (tx == null || tn == null) return;
+    sums[m].tmax += tx; sums[m].tmin += tn; sums[m].rain += raw.daily.precipitation_sum[i] || 0; sums[m].n++;
+  });
+  const months = sums.map((s, i) => {
+    const tmax = s.tmax / s.n, tmin = s.tmin / s.n;
+    return { month: i + 1, tmax: Math.round(tmax * 10) / 10, tmin: Math.round(tmin * 10) / 10, mean: Math.round(((tmax + tmin) / 2) * 10) / 10, rain: Math.round(s.rain / 3) };
+  });
+  setSetting(key, { at: Date.now(), months });
+  return months;
+}
