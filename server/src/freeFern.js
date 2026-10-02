@@ -141,3 +141,74 @@ export async function freeFern({ text, photos = [], ctx }) {
     } catch (e) { return reply(`I couldn’t identify that photo: ${e.message}`); }
   }
 
+  if (!t) return reply(HELP);
+  if (/^(hi|hello|hey|good (morning|afternoon|evening)|yo|hiya)\b/.test(t) && t.split(' ').length <= 4) {
+    return reply(`Hi ${ctx.user.name?.split(' ')[0] || 'there'}! 🌿 ${plants.length ? `You have ${plants.length} plant${plants.length === 1 ? '' : 's'} in ${garden.name}.` : ''} What can I help with?\n\n${HELP.split('\n').slice(1).join('\n')}`);
+  }
+  if (/^(thanks|thank you|thx|cheers|great|ok|okay|cool|nice)\b/.test(t)) return reply('You’re welcome! Happy growing 🌱');
+  if (/\b(help|what can you do|how do you work)\b/.test(t)) return reply(HELP);
+
+  const { all: everyone, plants: named } = mentioned(t, plants);
+
+  // "I watered the tomatoes" -> log it.
+  const logType = LOG_VERBS.find(([re]) => re.test(t))?.[1];
+  if (logType && !/\?$/.test(t) && !/\b(should|when|how|do i|did i|remind|reminder)\b/.test(t)) {
+    let targets = everyone ? plants : named;
+    if (everyone && logType !== 'note') {
+      const withTask = all('SELECT DISTINCT plant_id FROM care_tasks WHERE type = ? AND active = 1', logType).map((r) => r.plant_id);
+      const due = plants.filter((p) => withTask.includes(p.id));
+      if (due.length) targets = due;
+    }
+    if (!targets.length) {
+      return reply(plants.length ? `Which plant? You have ${list(plants.map((p) => `**${p.nickname}**`))}. Try “I watered ${plants[0].nickname}”.` : 'There are no plants in this garden yet. Add one first!');
+    }
+    const done = [];
+    const amount = logType === 'harvest' && targets.length === 1 ? parseAmount(t) : null;
+    for (const p of targets) {
+      const r = await use('Updating the journal', 'log_care', { plant_id: p.id, type: logType, ...(amount || {}) });
+      done.push(r.next_due ? `**${p.nickname}** (next: ${new Date(r.next_due).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: garden.timezone || 'UTC' })})` : `**${p.nickname}**`);
+    }
+    changed = true;
+    const verb = { water: 'watering', fertilize: 'feeding', prune: 'pruning', repot: 'repotting', mist: 'misting', harvest: 'harvest', rotate: 'turning', pest_check: 'pest check' }[logType];
+    if (logType === 'harvest') {
+      const total = harvestTotals(all("SELECT data, created_at FROM care_logs WHERE plant_id = ? AND type = 'harvest'", targets[0].id).map((l) => ({ ...l, data: parse(l.data, null) })));
+      return reply(`Nice harvest! 🧺 I logged ${amount ? `**${amount.amount} ${amount.unit === 'items' ? 'picked' : amount.unit}** from ` : 'it for '}${list(done)}.${targets.length === 1 ? ` That’s ${fmtHarvest(total)} from ${targets[0].nickname} so far.` : ''}${amount ? '' : ' Tip: add an amount next time, like “I picked 300 g of tomatoes”.'}`);
+    }
+    return reply(`Done! I logged the ${verb} for ${list(done)}. ✅`);
+  }
+
+  // "Remind me to feed the roses on Friday"
+  if (/\bremind me\b|\b(add|set|create) (a )?reminder\b/.test(t)) {
+    if (!named.length) return reply(plants.length ? `Which plant is the reminder for? You have ${list(plants.map((p) => `**${p.nickname}**`))}.` : 'Add a plant first, then I can set reminders for it.');
+    const inDays = whenIn(t, garden.timezone) ?? 0;
+    const every = t.match(/\bevery (\d+) (day|days|week|weeks)\b/);
+    const repeat = every ? Number(every[1]) * (every[2].startsWith('week') ? 7 : 1) : /\bevery week|weekly\b/.test(t) ? 7 : null;
+    const type = TASK_WORDS.find(([re]) => re.test(t))?.[1] || 'custom';
+    let label = (t.match(/\bto (.+)/)?.[1] || '').replace(/\b(today|tomorrow|tonight|in \w+ (days?|weeks?)|next week|on \w+day|every \d+ \w+|every week|weekly)\b.*$/, '').trim();
+    for (const p of named) for (const n of [p.nickname, p.common_name].filter(Boolean)) label = label.replace(new RegExp(`\\b(the |my )?${n.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(e?s)?\\b`, 'g'), '');
+    label = label.replace(/\s+/g, ' ').replace(/\b(for|on|of)\s*$/, '').trim();
+    label = title(label || ({ water: 'Water', fertilize: 'Feed', prune: 'Prune', repot: 'Repot', mist: 'Mist', harvest: 'Harvest', rotate: 'Rotate', pest_check: 'Check for pests' }[type] || 'Check on it'));
+    const made = [];
+    for (const p of named) {
+      await use('Adding a reminder', 'add_reminder', { plant_id: p.id, label: label.slice(0, 40), type, in_days: inDays, ...(repeat ? { repeat_every_days: repeat } : {}) });
+      made.push(`**${p.nickname}**`);
+    }
+    changed = true;
+    const when = inDays === 0 ? 'today' : inDays === 1 ? 'tomorrow' : `in ${inDays} days`;
+    return reply(`Reminder set for ${list(made)}: “${label}” ${when} at 9 am${repeat ? `, then every ${repeat} days` : ''}. 🔔`);
+  }
+
+  // "Water the basil every 3 days"
+  const intervalMatch = t.match(/\b(water|feed|fertili[sz]e|mist|prune)\b.*\bevery (\d+) (day|days|week|weeks)\b/);
+  if (intervalMatch && named.length && !/\?$/.test(t)) {
+    const type = TASK_WORDS.find(([re]) => re.test(intervalMatch[1]))?.[1];
+    const days = Number(intervalMatch[2]) * (intervalMatch[3].startsWith('week') ? 7 : 1);
+    const out = [];
+    for (const p of named) {
+      const r = await use('Updating the schedule', 'set_task_interval', { plant_id: p.id, type, interval_days: days });
+      out.push(r.error ? r.error : `**${p.nickname}**`);
+    }
+    changed = true;
+    return reply(`Updated: ${list(out)} now ${named.length === 1 ? 'repeats' : 'repeat'} every ${days} days.`);
+  }
+
