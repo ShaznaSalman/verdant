@@ -80,3 +80,82 @@ export async function freeHealthCheck({ photos, plant, forecast, garden, answers
   if (sinceWater != null && sinceWater > waterEvery * 1.5) add('underwatering', 2, `the last watering logged was ${Math.round(sinceWater)} days ago (it likes every ${waterEvery})`);
   if (!indoor && highs != null && highs >= 32 && (has('wilting') || has('brown_tips'))) add('underwatering', 1, `highs of ${Math.round(highs)}°C dry the soil fast`);
 
+  if ((has('brown_spots') || has('brown_tips')) && highs != null && highs > tmax && !indoor) add('scorch', 2, `${Math.round(highs)}°C is above the ${tmax}°C it’s comfortable with`);
+  if ((has('brown_spots') || has('yellow_leaves')) && shadeLover && !indoor) add('scorch', 1, 'it prefers shade or indirect light');
+  if (has('wilting') && moisture === 'moist' && highs != null && highs > tmax) add('scorch', 1, 'it wilts in the heat even with moist soil');
+
+  if (has('pale_leggy')) add('low_light', 2, 'pale, stretched growth that leans');
+  if (has('no_flowers') && !shadeLover) add('low_light', 1, 'no flowers or fruit');
+  if (has('slow_growth') && indoor && !shadeLover) add('low_light', 1, 'slow growth indoors for a plant that likes sun');
+
+  if (has('yellow_lower')) add('hungry', 2, 'older, lower leaves turn yellow first');
+  if (has('pale_leggy') || has('slow_growth')) add('hungry', 1, 'pale or slow growth');
+  if ((sinceFeed == null && sincePlanted > feedEvery * 2) || sinceFeed > feedEvery * 2) add('hungry', 1, sinceFeed == null ? 'no feeding has been logged yet' : `last fed ${Math.round(sinceFeed)} days ago`);
+
+  if (has('white_powder')) add('fungus', 3, 'a white powdery coating (powdery mildew)');
+  if (has('brown_spots') && (rain >= 15 || moisture === 'soggy')) add('fungus', 2, 'spots after wet weather or soggy soil');
+  else if (has('brown_spots')) add('fungus', 1, 'brown or black spots');
+
+  if (has('mushy_stem')) add('rot', 4, 'a soft, dark stem base');
+  if (has('wilting') && moisture === 'soggy' && has('yellow_leaves')) add('rot', 1, 'wilting and yellowing in wet soil');
+
+  if (has('bugs')) add('pests', 3, 'bugs you can see');
+  if (has('sticky')) add('pests', 2, 'sticky leaves (honeydew from aphids, scale or whitefly)');
+  if (has('curling') && !has('bugs')) add('pests', 1, 'curled leaves (aphids and mites hide in them)');
+  if (has('holes')) add('chewers', 3, 'holes in the leaves');
+
+  if (!indoor && lows != null && lows < tmin && (has('brown_spots') || has('leaf_drop') || has('wilting'))) add('cold', 3, `nights down to ${Math.round(lows)}°C, below its ${tmin}°C limit`);
+  if (has('leaf_drop') && !indoor && lows != null && lows < tmin + 3) add('cold', 1, 'leaf drop during cool nights');
+  if (has('leaf_drop')) add(moisture === 'dry' ? 'underwatering' : moisture === 'soggy' ? 'overwatering' : 'low_light', 1, 'dropping leaves');
+
+  if (has('brown_tips') && indoor && care.humidity?.level === 'high') add('dry_air', 2, 'it likes humid air and indoor air is often dry');
+
+  const ranked = Object.entries(score).sort((a, b) => b[1] - a[1]).slice(0, 4);
+  const likely_causes = ranked.map(([k, pts]) => ({
+    cause: CAUSES[k].cause,
+    likelihood: pts >= 3 ? 'high' : pts >= 2 ? 'medium' : 'low',
+    evidence: `Because ${[...new Set(why[k])].join('; ')}.`,
+  }));
+  const seen = new Set();
+  const actions = ranked.slice(0, 3).flatMap(([k]) => CAUSES[k].actions)
+    .filter(([a]) => !seen.has(a) && seen.add(a))
+    .map(([action, when]) => ({ action, when }));
+
+  let hp = 100 - symptoms.reduce((s, k) => s + SYMPTOMS[k].weight, 0);
+  if (moisture === 'soggy') hp -= 5;
+  if (has('wilting') && moisture === 'soggy') hp -= 15;
+  hp = Math.max(10, Math.min(100, hp));
+  const health = hp >= 85 ? 'thriving' : hp >= 65 ? 'okay' : hp >= 40 ? 'stressed' : 'sick';
+  const urgent = has('mushy_stem') || (has('wilting') && moisture === 'soggy') || has('bugs') && has('sticky') || hp < 40;
+
+  const observations = symptoms.map((s) => SYMPTOMS[s].label);
+  if (moisture) observations.push(`Soil feels ${moisture}`);
+  if (stats && stats.plantShare > 0.12) {
+    const off = Math.round((stats.yellowOfPlant + stats.brownOfPlant) * 100);
+    if (off >= 15) observations.push(`In the photo, about ${off}% of the leafy area looks yellow or brown (a rough colour reading)`);
+    else observations.push('In the photo, the leaves look mostly green (a rough colour reading)');
+  }
+  if (sinceWater != null) observations.push(`Last watering logged ${Math.round(sinceWater) || 'less than 1'} day(s) ago`);
+
+  const prev = all("SELECT data, created_at FROM care_logs WHERE plant_id = ? AND type = 'health' ORDER BY created_at DESC LIMIT 1", plant.id)[0];
+  let growth_note = '';
+  try {
+    const p = prev?.data ? JSON.parse(prev.data) : null;
+    if (p?.score != null) {
+      const diff = hp - p.score;
+      growth_note = `Last check (${prev.created_at.slice(0, 10)}) scored ${p.score}. ${diff > 5 ? 'It’s improving: keep going!' : diff < -5 ? 'It has slipped since then, so act on the steps above.' : 'About the same as last time.'}`;
+    }
+  } catch { /* ignore */ }
+
+  const summary = !symptoms.length
+    ? `${plant.nickname} looks healthy from what you’ve told me. Keep following its reminders.`
+    : ranked.length
+      ? `${plant.nickname} looks ${health}. The most likely cause is ${CAUSES[ranked[0][0]].cause.toLowerCase()}: ${CAUSES[ranked[0][0]].actions[0][0].charAt(0).toLowerCase()}${CAUSES[ranked[0][0]].actions[0][0].slice(1)}.`
+      : `${plant.nickname} looks ${health}, but the signs don’t point to one clear cause. Watch it for a few days and check again.`;
+
+  return {
+    health, score: hp, summary, observations, likely_causes,
+    actions: actions.length ? actions : [{ action: 'Keep following its care reminders', when: 'ongoing' }],
+    urgent: !!urgent, growth_note, method: 'free',
+  };
+}
