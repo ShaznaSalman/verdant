@@ -212,3 +212,71 @@ export async function freeFern({ text, photos = [], ctx }) {
     return reply(`Updated: ${list(out)} now ${named.length === 1 ? 'repeats' : 'repeat'} every ${days} days.`);
   }
 
+  // Harvest totals.
+  if (/\bhow much\b.*\b(harvest\w*|picked|grown|got)\b|\bharvest(s|ed)? (total|so far|this (year|month|week))\b|\btotal harvest\b/.test(t)) {
+    tools.push('Adding up your harvests');
+    const since = /\bthis week\b/.test(t) ? '-7 days' : /\bthis month\b/.test(t) ? '-30 days' : '-365 days';
+    const label = since === '-7 days' ? 'this week' : since === '-30 days' ? 'in the last 30 days' : 'in the last year';
+    const rows = all(`SELECT l.data, l.created_at, p.id AS plant_id, p.nickname FROM care_logs l JOIN plants p ON p.id = l.plant_id
+                      WHERE p.garden_id = ? AND l.type = 'harvest' AND l.created_at >= datetime('now', ?)`, garden.id, since).map((l) => ({ ...l, data: parse(l.data, null) }));
+    const pick = named.length ? rows.filter((r) => named.some((p) => p.id === r.plant_id)) : rows;
+    if (!pick.length) return reply(`No harvests logged ${label}${named.length ? ` for ${named[0].nickname}` : ''}. When you pick something, tell me (“I picked 200 g of basil”) or tap **Harvested** on the plant.`);
+    const per = {};
+    for (const r of pick) (per[r.nickname] ||= []).push(r);
+    const lines = Object.entries(per).map(([n, rs]) => ({ n, h: harvestTotals(rs) })).sort((a, b) => b.h.grams - a.h.grams || b.h.harvests - a.h.harvests);
+    return reply(`🧺 **${fmtHarvest(harvestTotals(pick))}** harvested ${label}:\n${lines.map(({ n, h }) => `- **${n}:** ${fmtHarvest(h)}`).join('\n')}\n\nSee charts on the **Progress** page.`);
+  }
+
+  // Growing from seed: depth, soaking, saving, why nothing came up.
+  const seedy = seedAnswer(t, garden);
+  if (seedy) { tools.push('Looking in the seed guide'); return reply(seedy); }
+
+  // Sowing calendar.
+  const sowAsk = /\b(sow|sowing|seeds?)\b|\bwhen (do|should|can|to) (i )?(plant|grow|start)\b|\bwhat (can|could|should) i (plant|grow|sow)\b|\b(plant|grow) (this|next) month\b/.test(t);
+  if (sowAsk && garden.lat != null) {
+    tools.push('Checking your sowing calendar');
+    let climate;
+    try { climate = await getClimate(garden.lat, garden.lon); } catch { climate = null; }
+    if (climate) {
+      const month = Number(new Intl.DateTimeFormat('en-CA', { timeZone: garden.timezone || 'UTC', month: 'numeric' }).format(new Date())) - 1;
+      const hitKey = lookupByName(t)?.key;
+      if (hitKey && LIBRARY[hitKey]) {
+        let cal;
+        try { cal = cropCalendar(hitKey, climate); } catch { cal = null; }
+        if (cal) {
+          const sowM = cal.months.map((m, i) => (m.sow ? MONTHS[i] : null)).filter(Boolean);
+          const inM = cal.months.map((m, i) => (m.indoors ? MONTHS[i] : null)).filter(Boolean);
+          if (!cal.suitable) return reply(`**${cal.name}:** ${cal.note}`);
+          const when = cal.allYear ? 'any month of the year' : list(sowM);
+          return reply(`**${cal.name}** where you are: ${cal.howLabel.toLowerCase()} in **${when}**.${inM.length ? ` Start seeds in trays indoors in ${list(inM)}.` : ''}${cal.days ? ` Ready about ${cal.days} days later.` : ''}${cal.tip ? `\n\n💡 ${cal.tip}` : ''}${cal.note ? `\n\n${cal.note}` : ''}\n\nSee the full year on the **Sowing calendar**.`);
+        }
+      }
+      const next = /\bnext month\b/.test(t) ? (month + 1) % 12 : month;
+      const crops = Object.keys(LIBRARY).map((k) => { try { return cropCalendar(k, climate); } catch { return null; } }).filter(Boolean);
+      const now = crops.filter((c) => c.months[next].sow === 'good');
+      const trays = crops.filter((c) => c.months[next].indoors);
+      if (!now.length && !trays.length) return reply(`${MONTHS[next]} is a quiet month for sowing where you are. Check the **Sowing calendar** to plan ahead.`);
+      const byCat = (cat) => now.filter((c) => c.category === cat).map((c) => c.name);
+      const parts = [['vegetable', '🥕 Vegetables'], ['herb', '🌿 Herbs'], ['flower', '🌸 Flowers'], ['fruit', '🍓 Fruit']]
+        .map(([c, l]) => (byCat(c).length ? `- **${l}:** ${byCat(c).join(', ')}` : null)).filter(Boolean);
+      return reply(`Good to sow or plant in **${MONTHS[next]}** where you are:\n${parts.join('\n')}${trays.length ? `\n- **🪴 Start in trays:** ${trays.map((c) => c.name).join(', ')}` : ''}\n\nOpen the **Sowing calendar** for the full year.`);
+    }
+  }
+
+  // Problems and symptoms.
+  const problem = PROBLEMS.find(([re]) => re.test(t));
+  if (problem && /\b(why|what|how|help|turning|keep|has|have|got|there are|are|is|my)\b/.test(t)) {
+    const p = named[0];
+    const extra = p ? (parse(p.profile, {}).care?.common_problems || []).map((x) => `- **${x.problem}:** ${x.signs}. ${x.fix}`).join('\n') : '';
+    return reply(`**${problem[1]}:** ${problem[2]}${extra ? `\n\nCommon problems for ${p.nickname}:\n${extra}` : ''}\n\nFor a closer look, open ${p ? `**${p.nickname}**` : 'the plant'} and tap **Health check**: tick what you see and I’ll weigh it against its watering and the weather.`);
+  }
+
+  // Care guides: a plant in the garden, or any plant in the library.
+  const focus = FOCUS.find(([re]) => re.test(t))?.[1];
+  const careAsk = /\b(how|what|when|should|does|do|can|is|care|grow|tips?|look after|about|need|like)\b/.test(t);
+  if (named.length && careAsk && !/\b(due|today|schedule|overdue|this week)\b/.test(t)) {
+    const p = named[0];
+    tools.push('Reading the plant’s journal');
+    return reply(careSummary(p.nickname, parse(p.profile, {}), focus));
+  }
+
