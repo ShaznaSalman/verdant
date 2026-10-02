@@ -57,3 +57,66 @@ export async function wikiSummary(name) {
 const title = (s) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s);
 const list = (xs) => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} or ${xs.at(-1)}`);
 
+/** Turns a library entry into the same profile shape the Claude path produces. */
+export function buildProfile(entry, { forecast, indoor } = {}) {
+  let water = entry.water;
+  let weatherNote = '';
+  if (forecast && !indoor && entry.category !== 'houseplant') {
+    const days = forecast.daily.slice(0, 7);
+    const avgMax = days.reduce((s, d) => s + d.max, 0) / days.length;
+    const rain = days.reduce((s, d) => s + (d.rain || 0), 0);
+    if (avgMax >= 30) { water = Math.max(1, Math.round(water * 0.7)); weatherNote = `It’s hot where you are (highs around ${Math.round(avgMax)}°C), so ${entry.aquatic ? 'the water will drop faster' : 'water a little more often'}.`; }
+    else if (avgMax < 15) { water = Math.round(water * 1.5); weatherNote = `It’s cool where you are (highs around ${Math.round(avgMax)}°C), so ${entry.aquatic ? 'it will need topping up less' : 'water less often'}.`; }
+    if (rain >= 25 && !entry.aquatic) weatherNote += ` About ${Math.round(rain)} mm of rain is forecast this week: check the soil before watering outdoors.`;
+  }
+  const [min, idealMin, idealMax, max] = entry.t;
+  const coldNote = forecast && !indoor && Math.min(...forecast.daily.map((d) => d.min)) < min
+    ? ` Nights this week drop below ${min}°C, which can harm it: move it somewhere sheltered or cover it.` : '';
+  const profile = {
+    category: entry.category,
+    difficulty: entry.difficulty,
+    toxicity: entry.toxicity,
+    growth: { lifecycle: entry.lifecycle, mature_height_cm: entry.height, growth_rate: entry.rate, days_to_maturity: entry.days, harvest_info: entry.harvest },
+    care: {
+      water: { interval_days: water, amount: entry.category === 'succulent' ? 'Soak, then let it dry out completely' : 'Water slowly until it drains from the bottom', notes: 'Check the top few centimetres of soil first: water only when it feels dry.' },
+      light: { level: entry.light, hours_min: entry.hours, notes: '' },
+      temperature: { min_c: min, max_c: max, ideal_min_c: idealMin, ideal_max_c: idealMax },
+      humidity: { level: entry.humidity, notes: entry.humidity === 'high' ? 'Group plants together or stand the pot on a tray of wet pebbles.' : '' },
+      soil: { types: entry.soil, ph_min: entry.ph[0], ph_max: entry.ph[1], notes: 'Good drainage matters more than anything.' },
+      fertilizer: { interval_days: entry.feed || 60, type: entry.category === 'succulent' ? 'Cactus feed at half strength' : 'Balanced liquid feed', notes: entry.feed ? 'Feed in the growing season; pause in cold or dormant months.' : 'Rarely needs feeding.' },
+      pruning: entry.pruning || 'Remove dead, damaged or yellow leaves at the base.',
+      repotting: entry.category === 'houseplant' || entry.category === 'succulent' ? 'Repot into a pot one size larger when roots fill the pot, ideally in spring.' : '',
+      propagation: '',
+      common_problems: (entry.problems || []).map(([problem, signs, fix]) => ({ problem, signs, fix })),
+      seasonal_tips: (weatherNote + coldNote).trim(),
+    },
+  };
+  if (entry.aquatic) pondCare(profile, entry);
+  return profile;
+}
+
+/** A pond plant is never left to dry out, so the usual advice about soil and drainage is swapped for its own. */
+function pondCare(profile, entry) {
+  const floats = entry.aquatic.startsWith('floating'), c = profile.care;
+  profile.aquatic = true;
+  Object.assign(c.water, { amount: 'Top the water up to its usual level', notes: `It lives in water, ${entry.aquatic}. Never let it dry out. Let tap water stand for a day first if you keep fish.` });
+  Object.assign(c.soil, { types: floats ? ['none: it floats'] : entry.soil, notes: floats ? 'It feeds straight from the water.' : 'Use heavy garden loam or aquatic soil in a basket, with gravel on top. Potting mix floats away.' });
+  Object.assign(c.fertilizer, { type: floats ? 'Nothing' : 'Pond plant tablet', notes: floats ? 'It needs no feeding.' : 'Push the tablet deep into the soil, not into the water, or you will feed the algae.' });
+  c.humidity.notes = '';
+  c.repotting = floats ? '' : 'Lift and divide it every 2–3 years, when the basket is full.';
+}
+
+/** Pl@ntNet first (most accurate); the offline model when there is no key or Pl@ntNet fails. */
+async function recognise(photos) {
+  let netError = null;
+  if (plantNetEnabled()) {
+    try { return { results: await plantNet(photos), source: 'Pl@ntNet' }; }
+    catch (err) { netError = err; console.warn('Pl@ntNet failed, trying the offline model:', err.message); }
+  }
+  if (localModelEnabled()) {
+    try { return { results: await classifyLocal(photos), source: 'Verdant offline model', fallback: !!netError }; }
+    catch (err) { throw new FreeIdError(netError ? `${netError.message} ${err.message}` : err.message, err.status || 503); }
+  }
+  throw netError || new FreeIdError('Plant ID isn’t set up: add a free PLANTNET_API_KEY to .env, or turn on the offline model.', 503);
+}
+
