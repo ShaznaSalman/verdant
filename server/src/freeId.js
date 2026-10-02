@@ -120,3 +120,61 @@ async function recognise(photos) {
   throw netError || new FreeIdError('Plant ID isn’t set up: add a free PLANTNET_API_KEY to .env, or turn on the offline model.', 503);
 }
 
+export const freeIdAvailable = () => plantNetEnabled() || localModelEnabled();
+
+export async function freeIdentify({ photos, garden, forecast }) {
+  const { results, source, fallback } = await recognise(photos);
+  // The offline model always picks something, so it needs a higher bar than Pl@ntNet.
+  const minScore = source === 'Pl@ntNet' ? 0.05 : 0.2;
+  if (!results?.length || results[0].score < minScore) {
+    return {
+      is_plant: false, confidence: 0, common_name: '', scientific_name: '', family: '', category: 'other', about: '', alternatives: [],
+      photo_tip: `${source === 'Pl@ntNet' ? 'Pl@ntNet' : 'Verdant'} couldn’t recognise a plant. Try a sharp close-up of a single leaf or flower in daylight, filling most of the frame.`,
+      sources: [source],
+    };
+  }
+  const top = results[0];
+  const { entry, match } = lookup(top);
+  const libName = displayName(top.scientific, top.genus);
+  const wiki = (await wikiSummary(top.scientific)) || (top.scientific !== top.genus ? await wikiSummary(top.genus) : null) || (libName ? await wikiSummary(libName) : null);
+  // Wikipedia titles plant pages by their common name when there is one ("Basil" for Ocimum basilicum).
+  const wikiName = wiki?.title && wiki.title.toLowerCase() !== top.scientific.toLowerCase() && !wiki.title.includes(top.genus) ? wiki.title : null;
+  const common = title(top.common[0]) || wikiName || libName || top.scientific;
+  const profile = buildProfile(entry, { forecast, indoor: garden?.setting === 'indoor' });
+  const careNote = match === 'family' ? 'Verdant doesn’t have a specific care guide for this plant yet, so these are general tips for its type. Adjust as you learn how it grows.' : null;
+  const lowTip = source === 'Pl@ntNet'
+    ? 'Not a confident match. Add a close-up of a leaf and a flower or fruit (up to 3 photos) for a better result.'
+    : 'Not a confident match. Compare with the reference photo, and add a leaf close-up and a flower photo for a better result.';
+  return {
+    is_plant: true,
+    confidence: Math.round(top.score * 100) / 100,
+    common_name: common,
+    scientific_name: top.scientific,
+    family: top.family || '',
+    about: wiki?.text || `${top.scientific} is a ${profile.category === 'other' ? 'plant' : profile.category}.`,
+    fun_fact: null,
+    origin: null,
+    ...profile,
+    alternatives: results.slice(1, 4).filter((r) => r.score >= 0.03).map((r) => ({
+      common_name: title(r.common[0]) || displayName(r.scientific, r.genus) || r.scientific, scientific_name: r.scientific, confidence: Math.round(r.score * 100) / 100,
+      how_to_tell_apart: 'Compare the leaf shape, edges and flowers with the reference photos.', images: r.images,
+    })),
+    reference_images: top.images?.length ? top.images : wiki?.image ? [wiki.image] : [],
+    health_observation: null,
+    photo_tip: top.species_candidates
+      ? `This is ${/^[aeiou]/i.test(common) ? 'an' : 'a'} ${common.toLowerCase().includes(top.genus.toLowerCase()) ? common : `${common} (${top.genus})`}, but the exact species is hard to tell from this photo${top.species_candidates.length > 1 ? `: most likely ${list(top.species_candidates.map((n) => `*${n}*`))}` : ''}. The care guide below fits the whole group. A flower or leaf close-up can narrow it down.`
+      : top.score < 0.5 ? lowTip : careNote,
+    care_match: match,
+    sources: [source, 'Verdant care library', ...(wiki ? ['Wikipedia'] : [])],
+    ...(fallback ? { notice: 'Pl@ntNet wasn’t available, so Verdant’s offline model identified this one.' } : {}),
+  };
+}
+
+export function freeProfileFromName(name, { forecast, indoor } = {}) {
+  const hit = lookupByName(name);
+  if (!hit) return null;
+  const [genus, species] = hit.key.split(' ');
+  return { scientific_name: species ? `${title(genus)} ${species}` : title(genus), ...buildProfile(hit.entry, { forecast, indoor }) };
+}
+
+export const libraryCount = () => Object.keys(LIBRARY).length;
