@@ -280,3 +280,82 @@ export async function freeFern({ text, photos = [], ctx }) {
     return reply(careSummary(p.nickname, parse(p.profile, {}), focus));
   }
 
+  // What's due?
+  if (/\b(what|which|anything).*(need|due|do|water|attention)|\b(to-?do|tasks?|schedule|overdue|chores|jobs)\b|\bdue\b/.test(t)) {
+    const days = /\btoday|now\b/.test(t) ? 0 : /\btomorrow\b/.test(t) ? 1 : 7;
+    const rows = await use('Checking the care schedule', 'get_care_schedule', { days_ahead: days });
+    if (!rows.length) return reply(`Nothing is due ${days === 0 ? 'today' : days === 1 ? 'by tomorrow' : 'this week'}. Enjoy the garden! 🌿`);
+    const fmt = (iso) => new Date(iso).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: garden.timezone || 'UTC' });
+    const overdue = rows.filter((r) => r.overdue);
+    const later = rows.filter((r) => !r.overdue);
+    const lines = [];
+    if (overdue.length) lines.push(`**Due now (${overdue.length}):**`, ...overdue.map((r) => `- ${r.label}: **${r.plant}**${r.adjusted_note ? ` (${r.adjusted_note})` : ''}`));
+    if (later.length) lines.push('', `**Coming up:**`, ...later.map((r) => `- ${fmt(r.next_due)}: ${r.label}, **${r.plant}**`));
+    return reply(`${lines.join('\n').trim()}\n\nTell me when you’ve done one (“I watered ${overdue[0]?.plant || later[0].plant}”) and I’ll tick it off.`);
+  }
+
+  // What to plant now.
+  if (/\bwhat (can|could|should) i (plant|grow|sow)\b|\b(suggest|recommend)\b.*\bplants?\b|\bwhat (grows|will grow) (well )?here\b/.test(t)) {
+    tools.push('Checking your weather and season');
+    const { spot, plants: picks } = suggestForGarden(garden, forecast);
+    if (!picks.length) return reply('I couldn’t find a good match. Try setting your garden’s location and soil in **Garden** settings.');
+    const basis = [spot.lows != null ? `this week’s ${spot.lows}–${spot.highs}°C` : null, spot.soil ? `${spot.soil} soil` : null, `about ${spot.hours} h of sun`].filter(Boolean);
+    return reply(`Based on ${list(basis)}, these would do well right now:\n${picks.map((p) => `- **${p.name}** (${p.category}): ${p.why}`).join('\n')}\n\nFor a specific spot, try **Spot check** on the + menu.`);
+  }
+
+  // Weather.
+  if (/\b(weather|rain|forecast|hot|heat|cold|frost|temperature|wind|sunny|storm|humid|uv)\b/.test(t)) {
+    if (garden.lat == null) return reply('This garden has no location yet, so I can’t check the weather. Set it in **Garden** settings.');
+    const w = await use('Checking the forecast', 'get_weather');
+    if (w.error) return reply(w.error);
+    const days = w.daily.slice(0, 5).map((d, i) => `- **${i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : new Date(d.date).toLocaleDateString('en-GB', { weekday: 'long' })}:** ${d.text}, ${Math.round(d.min)}–${Math.round(d.max)}°C${d.rain >= 1 ? `, ${Math.round(d.rain)} mm rain (${d.rainChance}%)` : ''}`);
+    const warn = w.warnings.length ? `\n\n**Heads-up for your plants:**\n${w.warnings.map((a) => `- ${a.title}. ${a.body}`).join('\n')}` : '\n\nNothing in the forecast should worry your plants.';
+    return reply(`Right now it’s **${Math.round(w.current.temp)}°C** and ${w.current.text.toLowerCase()} in ${garden.location_name?.split(',')[0] || garden.name}.\n\n${days.join('\n')}${warn}`);
+  }
+
+  // Progress.
+  if (/\b(progress|how('?s| is| are)( my)? (garden|plants|things|everything)|doing|stats|statistics|streak|summary|report|overview)\b/.test(t)) {
+    const p = await use('Measuring garden progress', 'get_garden_progress', { days: 30 });
+    if (!p.plantCount) return reply('Your garden is empty so far. Add your first plant from the + button!');
+    const cats = Object.entries(p.byCategory).map(([c, n]) => `${n} ${c}${n === 1 ? '' : 's'}`);
+    const sick = (p.byStatus.sick || 0) + (p.byStatus.needs_attention || 0);
+    const lines = [
+      `**${garden.name}** has **${p.plantCount} plant${p.plantCount === 1 ? '' : 's'}** (${list(cats)}).`,
+      '',
+      `- 💚 Health: **${p.healthScore}%** doing well${sick ? `, ${sick} need${sick === 1 ? 's' : ''} attention` : ''}`,
+      `- ✅ ${p.careActions} care action${p.careActions === 1 ? '' : 's'} in the last 30 days, on ${p.activeDays} day${p.activeDays === 1 ? '' : 's'}`,
+      `- 🔥 Streak: **${p.streak} day${p.streak === 1 ? '' : 's'}** in a row`,
+      p.newPlants ? `- 🌱 ${p.newPlants} new plant${p.newPlants === 1 ? '' : 's'} this month` : null,
+      p.overdue ? `- ⏰ ${p.overdue} task${p.overdue === 1 ? ' is' : 's are'} overdue` : '- ⏰ Nothing overdue',
+    ].filter((l) => l != null);
+    const next = p.overdue ? 'Next step: ask me **“what needs doing?”** to catch up.' : sick ? 'Next step: run a **Health check** on the plants that need attention.' : 'You’re doing great. Keep it up! 🌿';
+    return reply(`${lines.join('\n')}\n\n${next}`);
+  }
+
+  // Recent activity / who did what.
+  if (/\b(who|recent|activity|history|last time|when did)\b/.test(t)) {
+    const rows = await use('Reading recent activity', 'get_recent_activity', { limit: 10 });
+    const filtered = named.length ? rows.filter((r) => named.some((p) => p.nickname === r.plant)) : rows;
+    if (!filtered.length) return reply('No care has been logged yet.');
+    return reply(`Recent activity:\n${filtered.slice(0, 8).map((r) => `- ${new Date(r.created_at.replace(' ', 'T') + 'Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}: **${r.by || 'Someone'}**, ${r.type.replace('_', ' ')} → ${r.plant}${r.note && !['added', 'health'].includes(r.type) ? ` (${r.note.length > 60 ? `${r.note.slice(0, 57).replace(/\s+\S*$/, '')}…` : r.note})` : ''}`).join('\n')}`);
+  }
+
+  // List plants.
+  if (/\b(list|show|which|what)\b.*\bplants\b|\bhow many plants\b|\bmy plants\b/.test(t)) {
+    const rows = await use('Looking through your plants', 'list_plants', {});
+    if (!rows.length) return reply('No plants yet. Tap **+** to add your first!');
+    return reply(`You have ${rows.length} plant${rows.length === 1 ? '' : 's'}:\n${rows.map((p) => `- **${p.name}**${p.species && p.species !== p.name ? ` (${p.species})` : ''}: ${p.status.replace('_', ' ')}${p.next_task ? `, next: ${p.next_task}` : ''}`).join('\n')}`);
+  }
+
+  // Any plant from the library ("how do I grow mint?").
+  const hit = lookupByName(t);
+  if (hit) {
+    const name = displayName(hit.key) || title(hit.key);
+    const profile = buildProfile(hit.entry, { forecast, indoor: garden.setting === 'indoor' });
+    return reply(`${careSummary(name, profile, focus)}\n\nWant to grow it? Tap **+** and add “${name}”, and I’ll set up its reminders.`);
+  }
+
+  if (named.length) return reply(careSummary(named[0].nickname, parse(named[0].profile, {})));
+
+  return reply(`I’m not sure about that one. I’m the built-in helper, so I stick to your garden and common plants.\n\n${HELP.split('\n').slice(1).join('\n')}`);
+}
