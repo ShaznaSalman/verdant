@@ -60,3 +60,75 @@ function assess(need, spot) {
     add('soil', 'warning', `${title(spot.soil)} soil isn’t ideal: ${need.name} likes ${soilText}.`, 'Improve the bed with compost before planting.');
   }
 
+  // pH (only meaningful in the ground)
+  if (spot.ph != null && spot.surface === 'ground' && !need.aquatic) {
+    const [lo, hi] = need.ph;
+    const off = spot.ph < lo ? lo - spot.ph : spot.ph > hi ? spot.ph - hi : 0;
+    if (!off) add('soil pH', 'good', `Area soil pH is about ${spot.ph}, inside the ${lo}–${hi} it likes.`);
+    else add('soil pH', off <= 0.5 ? 'warning' : 'bad', `Area soil pH is about ${spot.ph}; ${need.name} likes ${lo}–${hi}.`, spot.ph < lo ? 'Raise the pH with garden lime or wood ash.' : 'Lower the pH with sulphur, pine-needle mulch or ericaceous compost.');
+  }
+
+  // Drainage
+  if (spot.surface !== 'paving' && !need.aquatic) {
+    const dryLover = need.water >= 5 || need.category === 'succulent';
+    if (spot.drainage === 'slow') add('drainage', dryLover ? 'bad' : 'warning', `Water sits here after rain${dryLover ? `, and ${need.name} hates wet roots` : ''}.`, 'Raise the planting area by 15–20 cm or add grit and compost.');
+    else if (spot.drainage === 'fast') add('drainage', need.water <= 2 ? 'warning' : 'good', need.water <= 2 ? 'Drains fast, so this thirsty plant will need frequent watering.' : 'Drains well.', 'Mulch to keep moisture in.');
+    else if (spot.drainage === 'ok') add('drainage', 'good', 'Drains within a few hours after rain.');
+    else if (spot.soil === 'clay' && spot.surface === 'ground') add('drainage', 'warning', 'Not checked, but clay soil often drains slowly.', 'Pour a bucket of water in a 30 cm hole: it should drain within a few hours.');
+  }
+
+  // Temperature from the 7-day forecast
+  if (spot.lows != null && !spot.indoor) {
+    if (spot.lows < need.tmin) add('temperature', 'bad', `Nights this week drop to ${spot.lows}°C, below the ${need.tmin}°C ${need.name} can take.`, `Wait until nights stay above ${need.tmin}°C, or protect it with fleece.`);
+    else if (spot.highs > need.tmax) add('temperature', 'warning', `Days this week reach ${spot.highs}°C, above the ${need.tmax}°C it is comfortable with.`, 'Give afternoon shade and water early in the morning.');
+    else if (spot.lows < need.idealMin - 3 || spot.highs > need.idealMax + 3) add('temperature', 'warning', `This week runs ${spot.lows}–${spot.highs}°C; it grows best at ${need.idealMin}–${need.idealMax}°C.`);
+    else add('temperature', 'good', `This week’s ${spot.lows}–${spot.highs}°C suits it (best at ${need.idealMin}–${need.idealMax}°C).`);
+  }
+
+  // Rain
+  if (spot.rain != null && !spot.indoor && spot.surface !== 'pot') {
+    if (spot.rain >= 60 && need.water >= 5) add('rainfall', 'warning', `About ${spot.rain} mm of rain is due this week: a lot for a plant that likes to dry out.`, 'Plant on a mound or in a raised bed so it doesn’t sit wet.');
+    else if (spot.rain < 2 && spot.highs >= 30) add('rainfall', 'warning', `Almost no rain and highs of ${spot.highs}°C this week.`, 'Water deeply every day or two while it settles in.');
+  }
+
+  if (spot.indoor && need.category !== 'houseplant' && need.category !== 'succulent' && need.category !== 'herb') {
+    add('setting', 'warning', `${need.name} is normally grown outdoors.`, 'Give it your sunniest window, or grow it outside.');
+  }
+  return out;
+}
+
+const scoreOf = (factors) => Math.max(5, Math.min(100, 100 - factors.reduce((s, f) => s + (f.status === 'bad' ? 25 : f.status === 'warning' ? 10 : 0), 0)));
+const verdictOf = (score) => (score >= 85 ? 'great' : score >= 65 ? 'good' : score >= 45 ? 'fair' : 'poor');
+const lightLevel = (h) => (h >= 6 ? 'full_sun' : h >= 4 ? 'partial_sun' : h >= 2 ? 'partial_shade' : 'full_shade');
+
+function bestPlants(spot, exclude) {
+  const seen = new Set();
+  const scored = [];
+  for (const [name, key] of Object.entries(NAMES)) {
+    if (seen.has(key) || key === exclude || !LIBRARY[key] || LIBRARY[key].aquatic) continue;
+    seen.add(key);
+    const entry = LIBRARY[key];
+    if (spot.indoor && !['houseplant', 'succulent', 'herb'].includes(entry.category)) continue;
+    if (!spot.indoor && entry.category === 'houseplant' && spot.hours >= 4) continue;
+    const need = needsFrom({ name: title(name), entry });
+    const factors = assess(need, spot);
+    scored.push({ name: title(name), category: entry.category, score: scoreOf(factors), factors, need });
+  }
+  scored.sort((a, b) => b.score - a.score);
+  const picks = [];
+  const perCat = {};
+  for (const s of scored) {
+    if ((perCat[s.category] || 0) >= 2) continue;
+    perCat[s.category] = (perCat[s.category] || 0) + 1;
+    const goods = s.factors.filter((f) => f.status === 'good').map((f) => f.factor);
+    const why = [
+      SHADE_LOVERS.includes(s.need.light) ? 'happy with little direct sun' : `needs ${s.need.hours}+ h of sun`,
+      goods.includes('soil') && spot.soil ? `suits ${spot.soil} soil` : null,
+      goods.includes('temperature') ? `comfortable at ${s.need.idealMin}–${s.need.idealMax}°C` : null,
+    ].filter(Boolean).join(', ');
+    picks.push({ name: s.name, category: s.category, why: why.charAt(0).toUpperCase() + why.slice(1) + '.', score: s.score });
+    if (picks.length === 6) break;
+  }
+  return picks;
+}
+
