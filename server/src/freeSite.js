@@ -196,3 +196,68 @@ export async function freeSiteCheck({ photos, garden, forecast, plant, intended,
   }
   if (hours == null) { hours = 4; lightReason = 'Not known: assumed about 4 hours.'; }
 
+  const days = forecast?.daily?.slice(0, 7) || [];
+  const spot = {
+    hours,
+    surface: answers.surface || (garden?.setting === 'balcony' ? 'pot' : 'ground'),
+    drainage: answers.drainage || null,
+    soil: garden?.soil_type && !['potting mix', 'raised-bed mix'].includes(garden.soil_type) ? garden.soil_type : null,
+    ph: soilDetails?.ph ?? null,
+    indoor: garden?.setting === 'indoor',
+    lows: days.length ? Math.round(Math.min(...days.map((d) => d.min))) : null,
+    highs: days.length ? Math.round(Math.max(...days.map((d) => d.max))) : null,
+    rain: days.length ? Math.round(days.reduce((s, d) => s + (d.rain || 0), 0)) : null,
+  };
+
+  // What is being planted?
+  let target = null;
+  if (plant) target = needsFrom({ name: plant.nickname || plant.common_name, profile: plant.profile, entry: lookupByName(plant.common_name || '')?.entry || LIBRARY.ocimum });
+  else if (intended) {
+    const hit = lookupByName(intended);
+    if (hit) target = needsFrom({ name: title(intended.trim()), entry: hit.entry });
+  }
+  const unknownIntended = intended && !target;
+
+  const best = bestPlants(spot, plant ? null : intended ? lookupByName(intended)?.key : null);
+  let factors, score;
+  if (target) {
+    factors = assess(target, spot);
+    score = scoreOf(factors);
+  } else {
+    // No plant chosen: judge the spot by what grows well here.
+    const general = needsFrom({ name: 'most plants', entry: { ...LIBRARY.ocimum, light: lightLevel(hours), hours: Math.min(hours, 6), water: 4, category: 'other' } });
+    factors = assess(general, spot).filter((f) => f.factor !== 'light');
+    factors.unshift({ factor: 'light', status: hours >= 4 ? 'good' : 'warning', detail: hours >= 6 ? `About ${hours} h of sun: room for sun-lovers like vegetables and most flowers.` : hours >= 4 ? `About ${hours} h of sun: good for herbs, leafy greens and many flowers.` : `About ${hours} h of sun: best for shade plants and leafy greens.` });
+    score = best.length ? Math.round(best.slice(0, 3).reduce((s, b) => s + b.score, 0) / Math.min(3, best.length)) : scoreOf(factors);
+  }
+  const issues = factors.filter((f) => f.status !== 'good');
+  const name = target?.name;
+  const main = issues.find((f) => f.status === 'bad') || issues[0];
+  const summary = target
+    ? `For ${name}, this spot scores ${score}/100. ${main ? `The main thing to sort out is ${main.factor}: ${main.detail.charAt(0).toLowerCase()}${main.detail.slice(1)}` : 'Light, soil and this week’s weather all suit it.'}`
+    : `${unknownIntended ? `Verdant’s plant library doesn’t know “${intended}”, so this is a general check. ` : ''}This spot would suit ${best.slice(0, 3).map((b) => b.name.toLowerCase()).join(', ')} best.`;
+
+  return {
+    suitability_score: score,
+    verdict: verdictOf(score),
+    summary,
+    observed: {
+      surface: SURFACE_LABEL[spot.surface] || 'Garden bed',
+      light_estimate: lightLevel(hours),
+      light_hours_estimate: hours,
+      light_reasoning: lightReason,
+      soil_look: spot.surface === 'pot' || spot.surface === 'raised_bed'
+        ? 'You’ll fill it with your own mix.'
+        : soilDetails?.texture ? `Area soil: ${soilDetails.texture}${soilDetails.ph ? `, pH about ${soilDetails.ph}` : ''} (SoilGrids map estimate; your bed may differ).` : spot.soil ? `Garden soil set to ${spot.soil}.` : 'Soil type not set for this garden.',
+      drainage: { fast: 'good', ok: 'moderate', slow: 'poor' }[spot.drainage] || 'unknown',
+      space: 'Not measured from the photo.',
+      hazards: spot.surface === 'paving' && spot.highs >= 30 ? ['reflected heat from paving'] : [],
+    },
+    factors: factors.map(({ fix, ...f }) => f),
+    improvements: [...new Set(issues.map((f) => f.fix).filter(Boolean))],
+    best_plants_for_spot: best.map(({ score: _s, ...b }) => b),
+    planting_steps: plantingSteps(target || needsFrom({ name: best[0]?.name || 'your plant', entry: LIBRARY[NAMES[(best[0]?.name || 'basil').toLowerCase()]] || LIBRARY.ocimum }), spot),
+    best_time_to_plant: bestTime(target || needsFrom({ name: 'it', entry: LIBRARY[NAMES[(best[0]?.name || 'basil').toLowerCase()]] || LIBRARY.ocimum }), spot, garden?.lat),
+    method: 'free',
+  };
+}
