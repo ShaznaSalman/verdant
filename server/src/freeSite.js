@@ -132,3 +132,67 @@ function bestPlants(spot, exclude) {
   return picks;
 }
 
+function plantingSteps(need, spot) {
+  if (need.aquatic) return [
+    'Choose a pond, or a wide bowl or tub without drainage holes, at least 40 cm across and 30 cm deep.',
+    'If it has roots to plant, set them in a basket of heavy loam with the growing tip showing. If it floats, skip this.',
+    'Cover the soil with a layer of gravel so it stays put.',
+    'Lower the basket in slowly and start shallow. Move it deeper as the leaves reach the surface.',
+    'Keep mosquitoes out: add a few small fish such as guppies, or change the water every week.',
+    `Keep the water topped up, then follow ${need.name}’s reminders in Verdant.`,
+  ];
+  const steps = [];
+  if (spot.surface === 'pot') steps.push(`Pick a pot with drainage holes, at least ${need.category === 'vegetable' || need.category === 'fruit' ? 30 : 20} cm wide, and fill it with ${need.soils[need.soils.length - 1]}.`);
+  else if (spot.surface === 'paving') steps.push('Set a large pot or raised bed on the paving first; plants can’t root into hard ground.');
+  else {
+    steps.push('Clear weeds and grass from a patch about twice as wide as the plant’s pot.');
+    if (spot.soil === 'clay') steps.push('Loosen the soil 30 cm deep and dig in a bucket of compost and a few handfuls of grit to open up the clay.');
+    else if (spot.soil === 'sandy') steps.push('Dig in a bucket of compost so the sandy soil holds more water and food.');
+    else steps.push('Mix a few handfuls of compost into the planting hole.');
+  }
+  steps.push('Water the plant in its nursery pot an hour before planting.');
+  steps.push('Make a hole as deep as the root ball and twice as wide, then set the plant at the same depth it was growing.');
+  steps.push('Fill in, firm gently and water slowly until the soil is soaked.');
+  steps.push(need.category === 'succulent' ? 'Top with a layer of gravel to keep the stem dry.' : 'Mulch 5 cm deep around it, keeping the mulch off the stem.');
+  steps.push(`Keep the soil lightly moist for the first two weeks while it settles, then follow ${need.name}’s reminders in Verdant.`);
+  return steps;
+}
+
+function bestTime(need, spot, lat) {
+  const tropical = lat != null && Math.abs(lat) < 23.5;
+  if (spot.indoor) return 'Any time of year indoors. Spring is best, when it starts growing again.';
+  if (spot.lows == null) return tropical ? 'Early in the rainy season, so the rain helps it settle.' : 'In spring, once the risk of frost has passed.';
+  if (spot.lows < need.tmin) return `Not yet: wait until nights stay above ${need.tmin}°C.`;
+  if (spot.highs > need.tmax) return 'Plant on a cooler, cloudy day or in the evening, and shade it for the first week.';
+  return `Now is a good time: this week’s ${spot.lows}–${spot.highs}°C suits it.${tropical ? ' Planting just before a rainy spell helps it settle.' : ''} Plant in the morning or evening, not the midday heat.`;
+}
+
+/** Plants that suit the garden right now, from its setting, soil and forecast (for the chat). */
+export function suggestForGarden(garden, forecast) {
+  const soilDetails = (() => { try { return garden?.soil_details ? JSON.parse(garden.soil_details) : null; } catch { return null; } })();
+  const days = forecast?.daily?.slice(0, 7) || [];
+  const hours = { full_sun: 7, partial_sun: 5, partial_shade: 3, full_shade: 1 }[garden?.sun_exposure] ?? (garden?.setting === 'indoor' ? 2 : 6);
+  const spot = {
+    hours, surface: garden?.setting === 'balcony' ? 'pot' : 'ground', drainage: null,
+    soil: garden?.soil_type && !['potting mix', 'raised-bed mix'].includes(garden.soil_type) ? garden.soil_type : null,
+    ph: soilDetails?.ph ?? null, indoor: garden?.setting === 'indoor',
+    lows: days.length ? Math.round(Math.min(...days.map((d) => d.min))) : null,
+    highs: days.length ? Math.round(Math.max(...days.map((d) => d.max))) : null,
+    rain: days.length ? Math.round(days.reduce((s, d) => s + (d.rain || 0), 0)) : null,
+  };
+  return { spot, plants: bestPlants(spot, null) };
+}
+
+export async function freeSiteCheck({ photos, garden, forecast, plant, intended, answers = {} }) {
+  const soilDetails = (() => { try { return garden?.soil_details ? JSON.parse(garden.soil_details) : null; } catch { return null; } })();
+  const stats = photos[0] ? await photoStats(photos[0]) : null;
+
+  // Sun hours: the grower's answer first, then the garden setting, then a guess from the photo.
+  let hours = SUN_HOURS[answers.sun];
+  let lightReason = hours != null ? 'From your answer.' : '';
+  if (hours == null && stats) {
+    hours = stats.sky > 0.3 && stats.brightness > 0.55 ? 6 : stats.brightness < 0.3 || stats.dark > 0.35 ? 2 : 4;
+    lightReason = `Estimated from the photo (${stats.sky > 0.3 ? 'open sky' : 'little open sky'}, ${stats.brightness > 0.55 ? 'bright' : stats.brightness < 0.3 ? 'dark' : 'medium'} light). Tell Verdant the real sun hours for a better check.`;
+  }
+  if (hours == null) { hours = 4; lightReason = 'Not known: assumed about 4 hours.'; }
+
