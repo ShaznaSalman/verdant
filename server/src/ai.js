@@ -79,3 +79,74 @@ export const PROFILE_SCHEMA_PARTS = {
   care: CARE_SCHEMA,
 };
 
+const IDENTIFY_SCHEMA = obj({
+  is_plant: bool('false if no plant is clearly visible'),
+  confidence: num('0 to 1: how sure you are of the species'),
+  common_name: str(), scientific_name: str(), family: str(),
+  ...PROFILE_SCHEMA_PARTS,
+  alternatives: arr(obj({ common_name: str(), scientific_name: str(), confidence: num(), how_to_tell_apart: str() }), 'Up to 3 lookalikes when not certain'),
+  health_observation: str('What the photo shows about this plant’s current health'),
+  photo_tip: nstr('If a different photo would make the ID more certain, say what to photograph; else null'),
+});
+
+const SITE_SCHEMA = obj({
+  suitability_score: int('0-100 for the intended plant, or for planting in general if none given'),
+  verdict: en(['great', 'good', 'fair', 'poor']),
+  summary: str('2-3 sentences'),
+  observed: obj({
+    surface: str('What the ground/container is, e.g. bare soil, lawn, raised bed, pot, paving'),
+    light_estimate: en(LIGHT), light_hours_estimate: nnum('Estimated direct-sun hours per day, or null if unclear'),
+    light_reasoning: str('Shadows, sky, walls or trees that support the light estimate'),
+    soil_look: str('What the visible soil suggests (colour, texture, compaction, moisture)'),
+    drainage: en(['good', 'moderate', 'poor', 'unknown']),
+    space: str('Roughly how much room there is'),
+    hazards: arr(str(), 'e.g. tree roots, run-off, pets, foot traffic, reflected heat'),
+  }),
+  factors: arr(obj({ factor: str('light, soil, drainage, temperature, rainfall, space, wind, ...'), status: en(['good', 'warning', 'bad']), detail: str() })),
+  improvements: arr(str(), 'Concrete fixes ordered by impact'),
+  best_plants_for_spot: arr(obj({ name: str(), category: en(CATEGORIES), why: str() }), '4-6 plants that would thrive here in this climate'),
+  planting_steps: arr(str(), 'Step-by-step for planting the intended plant (or the top suggestion) here'),
+  best_time_to_plant: str(),
+});
+
+const HEALTH_SCHEMA = obj({
+  health: en(['thriving', 'okay', 'stressed', 'sick']),
+  score: int('0-100'),
+  summary: str(),
+  observations: arr(str()),
+  likely_causes: arr(obj({ cause: str(), likelihood: en(['high', 'medium', 'low']), evidence: str() })),
+  actions: arr(obj({ action: str(), when: en(['today', 'this_week', 'ongoing']) })),
+  urgent: bool(),
+  growth_note: str('Progress compared with earlier notes/photos, if any history is given'),
+});
+
+async function structured({ system, content, schema, effort = 'high' }) {
+  if (!claudeEnabled()) throw new AIError(NEEDS_CLAUDE, 503);
+  let msg;
+  try {
+    msg = await claude().beta.messages.create({
+      model: MODEL,
+      max_tokens: 16000,
+      ...FALLBACK,
+      thinking: { type: 'adaptive' },
+      output_config: { effort, format: { type: 'json_schema', schema } },
+      system,
+      messages: [{ role: 'user', content }],
+    });
+  } catch (err) { throw explainAIError(err); }
+  if (msg.stop_reason === 'refusal') throw new AIError('The assistant couldn’t help with that photo. Try a different one.', 422);
+  if (msg.stop_reason === 'max_tokens') throw new AIError('The answer ran too long. Please try again.', 502);
+  const text = msg.content.filter((b) => b.type === 'text').map((b) => b.text).join('');
+  try { return JSON.parse(text); }
+  catch { throw new AIError('The answer came back garbled. Please try again.', 502); }
+}
+
+export function season(lat, date = new Date()) {
+  const m = date.getMonth();
+  if (lat != null && Math.abs(lat) < 23.5) return 'tropical (wet/dry seasons rather than four seasons)';
+  const north = ['winter', 'winter', 'spring', 'spring', 'spring', 'summer', 'summer', 'summer', 'autumn', 'autumn', 'autumn', 'winter'];
+  const s = north[m];
+  if (lat != null && lat < 0) return { winter: 'summer', summer: 'winter', spring: 'autumn', autumn: 'spring' }[s];
+  return s;
+}
+
