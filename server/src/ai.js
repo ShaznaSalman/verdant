@@ -150,3 +150,90 @@ export function season(lat, date = new Date()) {
   return s;
 }
 
+export function gardenContext(garden, forecast) {
+  if (!garden) return 'No garden details given.';
+  const lines = [
+    `Garden: "${garden.name}" (${garden.setting})`,
+    garden.location_name ? `Location: ${garden.location_name} (lat ${garden.lat?.toFixed(2)}, lon ${garden.lon?.toFixed(2)})` : 'Location: unknown',
+    `Today: ${new Date().toDateString()}, season: ${season(garden.lat)}`,
+    `Soil: ${garden.soil_type || 'unknown'}${garden.soil_details ? ` (${garden.soil_details})` : ''}`,
+    garden.sun_exposure ? `Sun exposure: ${garden.sun_exposure}` : null,
+  ];
+  if (forecast) {
+    const c = forecast.current;
+    lines.push(`Weather now: ${c.temp}°C, ${c.text}, humidity ${c.humidity}%, wind ${c.wind} km/h`);
+    lines.push('Next 7 days: ' + forecast.daily.map((d) => `${d.date.slice(5)} ${Math.round(d.min)}-${Math.round(d.max)}°C rain ${d.rain}mm (${d.rainChance}%) UV ${d.uv}`).join('; '));
+  }
+  return lines.filter(Boolean).join('\n');
+}
+
+// Optional second opinion from Pl@ntNet's botanical image-recognition database.
+async function plantNetCandidates(photos) {
+  try {
+    const r = await plantNet(photos);
+    return r?.slice(0, 5).map(({ scientific, common, family, score }) => ({ scientific, common: common.slice(0, 3), family, score: Math.round(score * 1000) / 1000 }));
+  } catch { return null; }
+}
+
+const EXPERT = `You are Verdant's resident botanist and horticulturist. You identify plants precisely from photos and give care advice that fits the grower's actual climate, season and soil. Be accurate and honest about uncertainty: if features that separate lookalikes aren't visible, lower your confidence and list the alternatives with how to tell them apart. Use metric units. Write in a warm, plain, encouraging voice for beginners.`;
+
+export async function identifyPlant({ photos, garden, forecast, note }) {
+  // No Claude key: identify with Pl@ntNet and the built-in care library instead.
+  if (!claudeEnabled()) {
+    if (!freeIdAvailable()) throw new AIError('To identify plants, add a free Pl@ntNet key (PLANTNET_API_KEY) to .env, or turn the offline model back on, then restart the server.', 503);
+    try { return await freeIdentify({ photos, garden, forecast }); }
+    catch (err) { throw new AIError(err.message, err.status || 502); }
+  }
+  const candidates = await plantNetCandidates(photos);
+  const content = [
+    ...photos.map(imageBlock),
+    {
+      type: 'text',
+      text: [
+        `Identify the plant in ${photos.length > 1 ? 'these photos (all the same plant)' : 'this photo'} and write its full care profile for this grower.`,
+        `\n<grower_context>\n${gardenContext(garden, forecast)}\n</grower_context>`,
+        candidates?.length ? `\n<image_database_candidates source="Pl@ntNet">\n${JSON.stringify(candidates)}\n</image_database_candidates>\nTreat these as hints from an image-recognition database. Check them against what you can see; don't simply copy the top one.` : '',
+        note ? `\nThe grower adds: "${note}"` : '',
+        '\nTailor watering interval, seasonal tips and temperature warnings to the location and the forecast. If no plant is visible, set is_plant to false and fill the other fields with your best placeholders.',
+      ].join('\n'),
+    },
+  ];
+  const result = await structured({ system: EXPERT, content, schema: IDENTIFY_SCHEMA, effort: 'high' });
+  return { ...result, sources: candidates?.length ? ['Claude vision', 'Pl@ntNet'] : ['Claude vision'] };
+}
+
+export async function checkSite({ photos, garden, forecast, plant, intended, note }) {
+  const target = plant
+    ? `The grower wants to plant: ${plant.common_name || plant.nickname}${plant.scientific_name ? ` (${plant.scientific_name})` : ''}. Its needs: ${JSON.stringify(plant.profile?.care || {})}`
+    : intended ? `The grower wants to plant: ${intended}.` : 'The grower hasn’t picked a plant yet: judge the spot in general and recommend what would thrive.';
+  const content = [
+    ...photos.map(imageBlock),
+    {
+      type: 'text',
+      text: `Assess this spot for planting.\n${target}\n\n<grower_context>\n${gardenContext(garden, forecast)}\n</grower_context>${note ? `\n\nThe grower adds: "${note}"` : ''}\n\nEstimate light from shadows, sky and surroundings; judge the soil and drainage from what is visible; and weigh the local climate and forecast. Be specific about what you can and can't tell from the photo.`,
+    },
+  ];
+  return structured({ system: EXPERT, content, schema: SITE_SCHEMA, effort: 'high' });
+}
+
+export async function checkHealth({ photos, plant, garden, forecast, history }) {
+  const content = [
+    ...photos.map(imageBlock),
+    {
+      type: 'text',
+      text: `Do a health check of this plant: ${plant.nickname} (${plant.common_name || 'unknown species'}${plant.scientific_name ? `, ${plant.scientific_name}` : ''}).\nCare profile: ${JSON.stringify(plant.profile?.care || {})}\n\n<grower_context>\n${gardenContext(garden, forecast)}\n</grower_context>\n\n<recent_history>\n${history || 'No history yet.'}\n</recent_history>`,
+    },
+  ];
+  return structured({ system: EXPERT, content, schema: HEALTH_SCHEMA, effort: 'high' });
+}
+
+// Builds a profile from just a name (for plants added by hand).
+export async function profileFromName({ name, garden, forecast }) {
+  const schema = obj({ common_name: str(), scientific_name: str(), family: str(), ...PROFILE_SCHEMA_PARTS });
+  return structured({
+    system: EXPERT,
+    content: [{ type: 'text', text: `Write the care profile for: "${name}".\n\n<grower_context>\n${gardenContext(garden, forecast)}\n</grower_context>` }],
+    schema,
+    effort: 'medium',
+  });
+}
