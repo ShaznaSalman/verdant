@@ -189,3 +189,62 @@ chatRouter.get('/chat/threads/:id', (req, res) => {
   res.json({ thread: { id: t.id, title: t.title, garden_id: t.garden_id, messages: parse(t.display, []) } });
 });
 
+chatRouter.delete('/chat/threads/:id', (req, res) => {
+  run('DELETE FROM chat_threads WHERE id = ? AND user_id = ?', req.params.id, req.user.id);
+  res.json({ ok: true });
+});
+
+chatRouter.post('/chat', aiLimit, h(async (req, res) => {
+  const text = String(req.body.text || '').trim().slice(0, 4000);
+  const photos = (Array.isArray(req.body.photos) ? req.body.photos : []).slice(0, 3).map(safePhoto).filter(Boolean);
+  if (!text && !photos.length) throw new HttpError(400, 'Type a message or add a photo.');
+  let thread = req.body.threadId ? one('SELECT * FROM chat_threads WHERE id = ? AND user_id = ?', req.body.threadId, req.user.id) : null;
+  const garden = gardenFor(thread?.garden_id || req.body.gardenId, req.user.id);
+  if (!thread) {
+    const tid = id();
+    run('INSERT INTO chat_threads (id, user_id, garden_id, title) VALUES (?, ?, ?, ?)', tid, req.user.id, garden.id, (text || 'Photo question').slice(0, 60));
+    thread = one('SELECT * FROM chat_threads WHERE id = ?', tid);
+  }
+
+  res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache, no-transform', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
+  const send = (obj) => res.write(`data: ${JSON.stringify(obj)}\n\n`);
+  send({ type: 'thread', threadId: thread.id, title: thread.title });
+
+  const forecast = garden.lat != null ? await getForecast(garden.lat, garden.lon).catch(() => null) : null;
+  const plantCount = one('SELECT COUNT(*) AS c FROM plants WHERE garden_id = ?', garden.id).c;
+  const context = `<context>\nUser: ${req.user.name}\n${gardenContext(garden, forecast)}\nPlants in this garden: ${plantCount}\nLocal time: ${new Date().toLocaleString('en-GB', { timeZone: garden.timezone || 'UTC' })}\n</context>`;
+
+  const messages = parse(thread.messages, []);
+  const display = parse(thread.display, []);
+  const turnStart = messages.length;
+  messages.push({ role: 'user', content: [
+    { type: 'text', text: context },
+    ...photos.map((file) => ({ type: 'image', source: { type: 'verdant_upload', file } })),
+    { type: 'text', text: text || 'What can you tell me from this photo?' },
+  ] });
+  display.push({ role: 'user', text, photos });
+  const reply = { role: 'assistant', text: '', tools: [] };
+  const ctx = { garden, user: req.user };
+  let aborted = false;
+
+  // No Claude key: the built-in Fern answers from the garden's data.
+  if (!claudeEnabled()) {
+    try {
+      const out = await freeFern({ text, photos, ctx: { ...ctx, forecast, runTool: (name, input) => runToolAsync(name, input, ctx) } });
+      for (const label of [...new Set(out.tools)]) send({ type: 'tool', label });
+      // Send in small pieces so it types out like the full assistant.
+      for (const piece of out.text.match(/[\s\S]{1,24}/g) || []) send({ type: 'text', text: piece });
+      if (out.changed) send({ type: 'changed' });
+      messages.push({ role: 'assistant', content: [{ type: 'text', text: out.text }] });
+      display.push({ role: 'assistant', text: out.text, tools: [...new Set(out.tools)] });
+    } catch (err) {
+      console.warn('free fern error:', err);
+      send({ type: 'error', error: 'Something went wrong. Try asking another way.' });
+      messages.length = turnStart; display.pop();
+    }
+    run('UPDATE chat_threads SET messages = ?, display = ?, updated_at = datetime(\'now\') WHERE id = ?', JSON.stringify(messages), JSON.stringify(display), thread.id);
+    send({ type: 'done' });
+    return res.end();
+  }
+  req.on('close', () => { aborted = true; });
+
