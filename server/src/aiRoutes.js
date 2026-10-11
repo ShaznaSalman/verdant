@@ -60,3 +60,67 @@ async function contextFor(gardenId, userId) {
   return { garden, forecast };
 }
 
+function save(userId, kind, { gardenId = null, plantId = null, photos, input = null, result }) {
+  const rid = id();
+  run('INSERT INTO ai_results (id, user_id, garden_id, plant_id, kind, photos, input, result) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+    rid, userId, gardenId, plantId, kind, JSON.stringify(photos), input ? JSON.stringify(input) : null, JSON.stringify(result));
+  return rid;
+}
+
+aiRouter.post('/ai/identify', aiLimit, h(async (req, res) => {
+  const photos = checkPhotos(req.body.photos);
+  const { garden, forecast } = await contextFor(req.body.gardenId, req.user.id);
+  const note = req.body.note ? String(req.body.note).slice(0, 300) : null;
+  const result = await identifyPlant({ photos, garden, forecast, note });
+  const rid = save(req.user.id, 'identify', { gardenId: garden?.id, photos, input: { note }, result });
+  res.json({ id: rid, photos, result });
+}));
+
+aiRouter.post('/ai/site-check', aiLimit, h(async (req, res) => {
+  const photos = checkPhotos(req.body.photos);
+  const { garden, forecast } = await contextFor(req.body.gardenId, req.user.id);
+  let plant = null;
+  if (req.body.plantId) {
+    const p = plantFor(req.body.plantId, req.user.id);
+    plant = { ...p, profile: parse(p.profile, {}) };
+  }
+  const intended = req.body.intended ? String(req.body.intended).slice(0, 120) : null;
+  const note = req.body.note ? String(req.body.note).slice(0, 300) : null;
+  const answers = cleanAnswers(req.body.answers, { sun: ['lt2', '2to4', '4to6', '6plus'], surface: ['ground', 'raised_bed', 'pot', 'paving'], drainage: ['fast', 'ok', 'slow'] });
+  const result = claudeEnabled()
+    ? await checkSite({ photos, garden, forecast, plant, intended, note })
+    : await freeSiteCheck({ photos, garden, forecast, plant, intended, answers });
+  const rid = save(req.user.id, 'site', { gardenId: garden?.id, plantId: plant?.id, photos, input: { intended: intended || plant?.nickname || null, note, answers }, result });
+  const spot = garden ? spotFromCheck(garden.id, { checkId: rid, photos, intended: intended || plant?.nickname, answers, result }) : null;
+  res.json({ id: rid, photos, result, spot });
+}));
+
+aiRouter.post('/plants/:id/health-check', aiLimit, h(async (req, res) => {
+  const p = plantFor(req.params.id, req.user.id);
+  const free = !claudeEnabled();
+  const photos = checkPhotos(req.body.photos, 3, free);
+  const { garden, forecast } = await contextFor(p.garden_id, req.user.id);
+  const logs = all('SELECT type, note, created_at FROM care_logs WHERE plant_id = ? ORDER BY created_at DESC LIMIT 25', p.id);
+  const history = logs.map((l) => `${l.created_at.slice(0, 10)} ${l.type}${l.note ? `: ${l.note}` : ''}`).join('\n');
+  const plant = { ...p, profile: parse(p.profile, {}) };
+  const result = free
+    ? await freeHealthCheck({ photos, plant, garden, forecast, answers: { symptoms: Array.isArray(req.body.symptoms) ? req.body.symptoms.slice(0, 20) : [], moisture: req.body.moisture } })
+    : await checkHealth({ photos, plant, garden, forecast, history });
+  const status = { thriving: 'thriving', okay: 'ok', stressed: 'needs_attention', sick: 'sick' }[result.health] || 'ok';
+  run('UPDATE plants SET status = ? WHERE id = ?', status, p.id);
+  addLog(p, req.user.id, { type: 'health', note: result.summary, photo: photos[0] || null, data: result });
+  save(req.user.id, 'health', { gardenId: p.garden_id, plantId: p.id, photos, result });
+  res.json({ photos, result, status });
+}));
+
+aiRouter.get('/ai/history', (req, res) => {
+  const kind = ['identify', 'site', 'health'].includes(req.query.kind) ? req.query.kind : null;
+  const rows = all(`SELECT * FROM ai_results WHERE user_id = ? ${kind ? 'AND kind = ?' : ''} ORDER BY created_at DESC LIMIT 30`, req.user.id, ...(kind ? [kind] : []));
+  res.json({ items: rows.map((r) => ({ ...r, photos: parse(r.photos, []), input: parse(r.input, null), result: parse(r.result, {}) })) });
+});
+
+aiRouter.get('/ai/history/:id', (req, res) => {
+  const r = one(`SELECT * FROM ai_results WHERE id = ? AND (user_id = ? OR id IN (SELECT s.check_id FROM spots s JOIN garden_members m ON m.garden_id = s.garden_id WHERE m.user_id = ?))`, req.params.id, req.user.id, req.user.id);
+  if (!r) throw new HttpError(404, 'Not found.');
+  res.json({ item: { ...r, photos: parse(r.photos, []), input: parse(r.input, null), result: parse(r.result, {}) } });
+});
