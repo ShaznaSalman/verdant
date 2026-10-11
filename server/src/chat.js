@@ -65,3 +65,127 @@ const TOOLS = [
 ];
 const WEB_SEARCH = { type: 'web_search_20260318', name: 'web_search', max_uses: 3 };
 
+const LABELS = {
+  list_plants: 'Looking through your plants', get_plant: 'Reading the plant’s journal', get_care_schedule: 'Checking the care schedule',
+  get_weather: 'Checking the forecast', get_garden_progress: 'Measuring garden progress', get_recent_activity: 'Reading recent activity',
+  log_care: 'Updating the journal', set_task_interval: 'Updating the schedule', add_reminder: 'Adding a reminder',
+  update_plant_status: 'Updating plant status', web_search: 'Searching the web',
+};
+
+// The API doesn't validate inputs when they stream eagerly, so check them against the schema here.
+function validate(t, input) {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return 'Input must be an object.';
+  const { properties, required } = t.input_schema;
+  for (const r of required) if (input[r] == null) return `Missing "${r}".`;
+  for (const [k, v] of Object.entries(input)) {
+    const p = properties[k];
+    if (!p) return `Unknown field "${k}".`;
+    if (p.type === 'integer' && !Number.isInteger(v)) return `"${k}" must be a whole number.`;
+    if (p.type === 'number' && (typeof v !== 'number' || !Number.isFinite(v))) return `"${k}" must be a number.`;
+    if (p.type === 'string' && typeof v !== 'string') return `"${k}" must be text.`;
+    if (p.enum && !p.enum.includes(v)) return `"${k}" must be one of ${p.enum.join(', ')}.`;
+  }
+  return null;
+}
+
+function runTool(name, input, { garden, user }) {
+  const plantIn = (pid) => {
+    const p = one('SELECT * FROM plants WHERE id = ? AND garden_id = ?', pid, garden.id);
+    if (!p) throw new Error(`No plant with id ${pid} in this garden. Use list_plants to find ids.`);
+    return p;
+  };
+  const brief = (p) => ({ id: p.id, name: p.nickname, species: p.common_name, scientific: p.scientific_name, category: p.category, status: p.status, spot: p.spot, indoor: !!p.indoor, planted_on: p.planted_on });
+  switch (name) {
+    case 'list_plants': {
+      const rows = all('SELECT * FROM plants WHERE garden_id = ? ORDER BY nickname', garden.id)
+        .filter((p) => (!input.category || p.category === input.category) && (!input.status || p.status === input.status));
+      return rows.map((p) => {
+        const next = one('SELECT label, next_due FROM care_tasks WHERE plant_id = ? AND active = 1 ORDER BY next_due LIMIT 1', p.id);
+        return { ...brief(p), next_task: next ? `${next.label} on ${next.next_due.slice(0, 10)}` : null };
+      });
+    }
+    case 'get_plant': {
+      let p = input.plant_id ? one('SELECT * FROM plants WHERE id = ? AND garden_id = ?', input.plant_id, garden.id) : null;
+      if (!p && input.name) {
+        const q = `%${input.name.toLowerCase()}%`;
+        p = one('SELECT * FROM plants WHERE garden_id = ? AND (lower(nickname) LIKE ? OR lower(common_name) LIKE ? OR lower(scientific_name) LIKE ?)', garden.id, q, q, q);
+      }
+      if (!p) return { error: 'Plant not found. Use list_plants to see what is in the garden.' };
+      const profile = parse(p.profile, {});
+      return {
+        ...brief(p), notes: p.notes, about: profile.about, care: profile.care, growth: profile.growth, toxicity: profile.toxicity,
+        tasks: all('SELECT type, label, interval_days, next_due, last_done, adjusted_note FROM care_tasks WHERE plant_id = ? AND active = 1', p.id),
+        journal: all(`SELECT l.type, l.note, l.created_at, u.name AS by FROM care_logs l LEFT JOIN users u ON u.id = l.user_id
+                      WHERE l.plant_id = ? ORDER BY l.created_at DESC LIMIT 20`, p.id),
+      };
+    }
+    case 'get_care_schedule': {
+      const days = Math.min(30, Math.max(0, input.days_ahead ?? 7));
+      return all(`SELECT t.label, t.type, t.next_due, t.interval_days, t.last_done, t.adjusted_note, p.nickname AS plant, p.id AS plant_id
+                  FROM care_tasks t JOIN plants p ON p.id = t.plant_id WHERE p.garden_id = ? AND t.active = 1 AND t.next_due <= ? ORDER BY t.next_due`,
+        garden.id, new Date(Date.now() + days * 86400000).toISOString())
+        .map((t) => ({ ...t, overdue: t.next_due < new Date().toISOString() }));
+    }
+    case 'get_garden_progress': return gardenProgress(garden.id, Math.min(365, Math.max(7, input.days ?? 30)));
+    case 'get_recent_activity':
+      return all(`SELECT l.type, l.note, l.created_at, p.nickname AS plant, u.name AS by FROM care_logs l JOIN plants p ON p.id = l.plant_id
+                  LEFT JOIN users u ON u.id = l.user_id WHERE p.garden_id = ? ORDER BY l.created_at DESC LIMIT ?`, garden.id, Math.min(50, Math.max(1, input.limit ?? 20)));
+    case 'log_care': {
+      const p = plantIn(input.plant_id);
+      const data = input.type === 'harvest' ? harvestData(input) : null;
+      const r = addLog(p, user.id, { type: input.type, note: input.note || null, data });
+      return r.task ? { done: true, next_due: r.task.next_due, ...(data ? { harvest: data } : {}) } : { done: true, logged: input.type, ...(data ? { harvest: data } : {}) };
+    }
+    case 'set_task_interval': {
+      const p = plantIn(input.plant_id);
+      const t = one('SELECT * FROM care_tasks WHERE plant_id = ? AND type = ? AND active = 1', p.id, input.type);
+      if (!t) return { error: `${p.nickname} has no active ${input.type} task. Use add_reminder to create one.` };
+      run('UPDATE care_tasks SET interval_days = ? WHERE id = ?', Math.min(365, Math.max(1, input.interval_days)), t.id);
+      return { updated: true, plant: p.nickname, type: input.type, interval_days: input.interval_days };
+    }
+    case 'add_reminder': {
+      const p = plantIn(input.plant_id);
+      const type = input.type || 'custom';
+      const due = nineAm(localDate(garden.timezone, Math.max(0, input.in_days)), garden.timezone);
+      const repeat = input.repeat_every_days ? Math.min(365, Math.max(1, input.repeat_every_days)) : 365;
+      run('INSERT INTO care_tasks (id, plant_id, type, label, interval_days, next_due, weather_aware) VALUES (?, ?, ?, ?, ?, ?, 0)',
+        id(), p.id, type, input.label.slice(0, 40), repeat, due);
+      return { created: true, plant: p.nickname, label: input.label, due, repeats: !!input.repeat_every_days };
+    }
+    case 'update_plant_status': {
+      const p = plantIn(input.plant_id);
+      run('UPDATE plants SET status = ? WHERE id = ?', input.status, p.id);
+      if (input.note) addLog(p, user.id, { type: 'note', note: `Status: ${input.status}. ${input.note}` });
+      return { updated: true, plant: p.nickname, status: input.status };
+    }
+    default: return { error: `Unknown tool ${name}` };
+  }
+}
+
+async function runToolAsync(name, input, ctx) {
+  if (name === 'get_weather') {
+    const g = ctx.garden;
+    if (g.lat == null) return { error: 'This garden has no location set, so there is no forecast. Suggest setting it in Garden settings.' };
+    const f = await getForecast(g.lat, g.lon);
+    return { current: f.current, daily: f.daily, warnings: advisories(g, f, all('SELECT * FROM plants WHERE garden_id = ?', g.id)).map(({ plants, ...a }) => a) };
+  }
+  return runTool(name, input, ctx);
+}
+
+// Stored messages keep photos as file references; swap in the image data when sending.
+const hydrate = (messages) => messages.map((m) => (Array.isArray(m.content)
+  ? { ...m, content: m.content.map((b) => (b.type === 'image' && b.source?.type === 'verdant_upload' ? imageBlock(b.source.file) : b)) }
+  : m));
+
+chatRouter.get('/chat/threads', (req, res) => {
+  const rows = all(`SELECT id, title, garden_id, updated_at FROM chat_threads WHERE user_id = ? ${req.query.gardenId ? 'AND garden_id = ?' : ''}
+                    ORDER BY updated_at DESC LIMIT 50`, req.user.id, ...(req.query.gardenId ? [req.query.gardenId] : []));
+  res.json({ threads: rows });
+});
+
+chatRouter.get('/chat/threads/:id', (req, res) => {
+  const t = one('SELECT * FROM chat_threads WHERE id = ? AND user_id = ?', req.params.id, req.user.id);
+  if (!t) throw new HttpError(404, 'Chat not found.');
+  res.json({ thread: { id: t.id, title: t.title, garden_id: t.garden_id, messages: parse(t.display, []) } });
+});
+
