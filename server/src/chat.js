@@ -248,3 +248,73 @@ chatRouter.post('/chat', aiLimit, h(async (req, res) => {
   }
   req.on('close', () => { aborted = true; });
 
+  try {
+    for (let step = 0; step < 10 && !aborted; step++) {
+      const stream = claude().beta.messages.stream({
+        model: MODEL,
+        max_tokens: 64000,
+        ...FALLBACK,
+        thinking: { type: 'adaptive' },
+        output_config: { effort: 'medium' },
+        cache_control: { type: 'ephemeral' },
+        system: SYSTEM,
+        tools: [...TOOLS, WEB_SEARCH],
+        messages: hydrate(messages),
+      });
+      for await (const ev of stream) {
+        if (aborted) { stream.abort(); break; }
+        if (ev.type === 'content_block_start' && (ev.content_block.type === 'tool_use' || ev.content_block.type === 'server_tool_use')) {
+          const label = LABELS[ev.content_block.name] || 'Working on it';
+          reply.tools.push(label);
+          send({ type: 'tool', label });
+        } else if (ev.type === 'content_block_delta' && ev.delta.type === 'text_delta') {
+          reply.text += ev.delta.text;
+          send({ type: 'text', text: ev.delta.text });
+        }
+      }
+      if (aborted) break;
+      const msg = await stream.finalMessage();
+      if (msg.stop_reason === 'refusal') {
+        const sorry = '\n\nSorry, I can’t help with that one. Ask me anything about your plants!';
+        reply.text += sorry; send({ type: 'text', text: sorry });
+        messages.push({ role: 'assistant', content: [{ type: 'text', text: reply.text || sorry.trim() }] });
+        break;
+      }
+      messages.push({ role: 'assistant', content: msg.content });
+      if (msg.stop_reason === 'pause_turn') continue;
+      const uses = msg.content.filter((b) => b.type === 'tool_use');
+      if (!uses.length) break;
+      if (msg.stop_reason === 'max_tokens') throw new Error('Reply cut off');
+      const results = [];
+      for (const u of uses) {
+        const def = TOOLS.find((t) => t.name === u.name);
+        const problem = def ? validate(def, u.input) : `Unknown tool ${u.name}`;
+        if (problem) { results.push({ type: 'tool_result', tool_use_id: u.id, is_error: true, content: `Invalid input: ${problem}` }); continue; }
+        try {
+          const out = await runToolAsync(u.name, u.input, ctx);
+          results.push({ type: 'tool_result', tool_use_id: u.id, content: JSON.stringify(out) });
+          if (['log_care', 'set_task_interval', 'add_reminder', 'update_plant_status'].includes(u.name)) send({ type: 'changed' });
+        } catch (e) {
+          results.push({ type: 'tool_result', tool_use_id: u.id, is_error: true, content: e.message });
+        }
+      }
+      messages.push({ role: 'user', content: results });
+    }
+  } catch (err) {
+    const e = explainAIError(err);
+    console.warn('chat error:', err?.message);
+    send({ type: 'error', error: e.message });
+    // Roll back this turn so the stored history stays valid.
+    messages.length = turnStart;
+    display.pop();
+    run('UPDATE chat_threads SET messages = ?, display = ?, updated_at = datetime(\'now\') WHERE id = ?', JSON.stringify(messages), JSON.stringify(display), thread.id);
+    return res.end();
+  }
+  // If the last stored message is a tool_result turn (aborted mid-loop), close it off so the history stays valid.
+  if (messages.at(-1)?.role === 'user' && messages.length > turnStart + 1) messages.push({ role: 'assistant', content: [{ type: 'text', text: reply.text || '(stopped)' }] });
+  if (messages.length === turnStart + 1) { messages.length = turnStart; display.pop(); }
+  else display.push(reply);
+  run('UPDATE chat_threads SET messages = ?, display = ?, updated_at = datetime(\'now\') WHERE id = ?', JSON.stringify(messages), JSON.stringify(display), thread.id);
+  send({ type: 'done' });
+  res.end();
+}));
