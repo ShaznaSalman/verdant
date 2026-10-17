@@ -70,3 +70,74 @@ progressRouter.get('/gardens/:id/history', (req, res) => {
   const today = todayIn(tz);
   const from = addDays(today, -(days - 1));
 
+  const plants = all('SELECT id, nickname, common_name, scientific_name, indoor, category, status, created_at, photo FROM plants WHERE garden_id = ?', g.id);
+  const logs = all(`SELECT l.type, l.created_at, l.data, l.user_id, u.name AS user_name, p.nickname AS plant, p.id AS plant_id, p.category
+                    FROM care_logs l JOIN plants p ON p.id = l.plant_id LEFT JOIN users u ON u.id = l.user_id
+                    WHERE p.garden_id = ? ORDER BY l.created_at`, g.id);
+  const withDay = logs.map((l) => ({ ...l, day: localDay(l.created_at, tz) }));
+  const inRange = withDay.filter((l) => l.day >= from);
+
+  // Daily series.
+  const daily = [];
+  for (let d = from; d <= today; d = addDays(d, 1)) daily.push({ date: d, care: 0, byType: {}, harvests: 0, grams: 0, items: 0, bunches: 0, notes: 0 });
+  const byDay = Object.fromEntries(daily.map((d) => [d.date, d]));
+  const byType = {};
+  for (const l of inRange) {
+    const d = byDay[l.day];
+    if (!d) continue;
+    if (CARE.includes(l.type)) {
+      d.care++; d.byType[l.type] = (d.byType[l.type] || 0) + 1;
+      byType[l.type] = (byType[l.type] || 0) + 1;
+    } else if (['note', 'photo', 'bloom', 'health'].includes(l.type)) d.notes++;
+    if (l.type === 'harvest') {
+      d.harvests++;
+      const h = parse(l.data, null);
+      if (h?.unit === 'g') d.grams += h.amount; else if (h?.unit === 'kg') d.grams += h.amount * 1000;
+      else if (h?.unit === 'bunches') d.bunches += h.amount; else if (h) d.items += h.amount;
+    }
+  }
+
+  // Plants in the garden over time (plants that still exist, by the day they were added).
+  const added = plants.map((p) => localDay(p.created_at, tz)).sort();
+  for (const d of daily) d.plants = added.filter((a) => a <= d.date).length;
+
+  // Health through the days: stored daily snapshots, with today live.
+  const snaps = Object.fromEntries(all('SELECT * FROM garden_snapshots WHERE garden_id = ? AND day >= ?', g.id, from).map((s) => [s.day, s]));
+  const live = {
+    plants: plants.length,
+    healthy: plants.filter((p) => ['thriving', 'ok'].includes(p.status)).length,
+    attention: plants.filter((p) => p.status === 'needs_attention').length,
+    sick: plants.filter((p) => p.status === 'sick').length,
+  };
+  snaps[today] = { day: today, ...live };
+  for (const d of daily) {
+    const s = snaps[d.date];
+    d.health = s && s.plants ? Math.round((s.healthy / s.plants) * 100) : null;
+  }
+
+  // Per-plant health checks (scores over time).
+  const checks = withDay.filter((l) => l.type === 'health');
+  const plantHealth = plants.map((p) => {
+    const mine = checks.filter((c) => c.plant_id === p.id).map((c) => ({ date: c.day, score: parse(c.data, {})?.score ?? null })).filter((c) => c.score != null);
+    return { id: p.id, nickname: p.nickname, common_name: p.common_name, scientific_name: p.scientific_name, indoor: !!p.indoor, category: p.category, status: p.status, photo: p.photo, checks: mine.slice(-12) };
+  }).sort((a, b) => ['sick', 'needs_attention', 'ok', 'dormant', 'thriving'].indexOf(a.status) - ['sick', 'needs_attention', 'ok', 'dormant', 'thriving'].indexOf(b.status));
+
+  // Harvests in range.
+  const harvestLogs = inRange.filter((l) => l.type === 'harvest').map((l) => ({ ...l, data: parse(l.data, null) }));
+  const harvestByPlant = plants.map((p) => ({ id: p.id, nickname: p.nickname, category: p.category, ...harvestTotals(harvestLogs.filter((l) => l.plant_id === p.id)) }))
+    .filter((h) => h.harvests > 0)
+    .sort((a, b) => b.grams - a.grams || b.items + b.bunches - (a.items + a.bunches));
+  const bucket = days <= 30 ? 'day' : days <= 90 ? 'week' : 'month';
+  const keyOf = (day) => (bucket === 'day' ? day : bucket === 'month' ? day.slice(0, 7) : addDays(day, -((new Date(`${day}T12:00:00Z`).getUTCDay() + 6) % 7)));
+  const buckets = new Map();
+  for (const d of daily) if (!buckets.has(keyOf(d.date))) buckets.set(keyOf(d.date), { key: keyOf(d.date), grams: 0, items: 0, bunches: 0, harvests: 0, care: 0 });
+  for (const d of daily) { const b = buckets.get(keyOf(d.date)); b.care += d.care; }
+  for (const l of harvestLogs) {
+    const b = buckets.get(keyOf(l.day));
+    if (!b) continue;
+    b.harvests++;
+    const h = l.data;
+    if (h?.unit === 'g') b.grams += h.amount; else if (h?.unit === 'kg') b.grams += h.amount * 1000;
+    else if (h?.unit === 'bunches') b.bunches += h.amount; else if (h) b.items += h.amount;
+  }
+
