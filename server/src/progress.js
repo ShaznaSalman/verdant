@@ -141,3 +141,71 @@ progressRouter.get('/gardens/:id/history', (req, res) => {
     else if (h?.unit === 'bunches') b.bunches += h.amount; else if (h) b.items += h.amount;
   }
 
+  // Who did the work.
+  const members = {};
+  for (const l of inRange.filter((x) => CARE.includes(x.type))) {
+    const k = l.user_id || 'unknown';
+    members[k] ||= { name: l.user_name || 'Someone', count: 0 };
+    members[k].count++;
+  }
+
+  const careDays = withDay.filter((l) => CARE.includes(l.type)).map((l) => l.day);
+  const { current, best } = streaks(careDays, today);
+  const careInRange = inRange.filter((l) => CARE.includes(l.type)).length;
+  // The same-length period before, for "vs last period".
+  const prevFrom = addDays(from, -days);
+  const careBefore = withDay.filter((l) => CARE.includes(l.type) && l.day >= prevFrom && l.day < from).length;
+
+  res.json({
+    days, from, to: today, bucket,
+    totals: {
+      care: careInRange,
+      careBefore,
+      activeDays: new Set(inRange.filter((l) => CARE.includes(l.type)).map((l) => l.day)).size,
+      streak: current,
+      bestStreak: best,
+      plants: plants.length,
+      newPlants: plants.filter((p) => localDay(p.created_at, tz) >= from).length,
+      health: live.plants ? Math.round((live.healthy / live.plants) * 100) : null,
+      harvest: harvestTotals(harvestLogs),
+    },
+    daily,
+    byType,
+    harvestBuckets: [...buckets.values()],
+    harvestByPlant,
+    plantHealth,
+    members: Object.values(members).sort((a, b) => b.count - a.count),
+    milestones: milestones(logs, plants, tz).slice(0, 12),
+  });
+});
+
+/** Totals for the weekly recap and the chat. */
+/** Care in the last `days` local days: real care only, not notes, photos or "plant added". */
+export function careSummary(gardenId, tz, days) {
+  const today = todayIn(tz);
+  const from = addDays(today, -(days - 1));
+  const care = all(`SELECT l.type, l.created_at FROM care_logs l JOIN plants p ON p.id = l.plant_id WHERE p.garden_id = ? AND l.type IN (${CARE.map(() => '?').join(',')})`, gardenId, ...CARE)
+    .map((l) => ({ type: l.type, day: localDay(l.created_at, tz) }));
+  const recent = care.filter((l) => l.day >= from);
+  const byType = {};
+  for (const l of recent) byType[l.type] = (byType[l.type] || 0) + 1;
+  return { careActions: recent.length, byType, activeDays: new Set(recent.map((l) => l.day)).size, streak: streaks(care.map((l) => l.day), today).current };
+}
+
+export function weekSummary(gardenId, tz) {
+  const today = todayIn(tz);
+  const from = addDays(today, -6);
+  const logs = all(`SELECT l.type, l.created_at, l.data FROM care_logs l JOIN plants p ON p.id = l.plant_id WHERE p.garden_id = ? AND l.created_at >= datetime('now', '-8 days')`, gardenId)
+    .map((l) => ({ ...l, day: localDay(l.created_at, tz), data: parse(l.data, null) }))
+    .filter((l) => l.day >= from);
+  const care = logs.filter((l) => CARE.includes(l.type));
+  const allCare = all(`SELECT l.created_at FROM care_logs l JOIN plants p ON p.id = l.plant_id WHERE p.garden_id = ? AND l.type IN (${CARE.map(() => '?').join(',')})`, gardenId, ...CARE)
+    .map((l) => localDay(l.created_at, tz));
+  return {
+    care: care.length,
+    activeDays: new Set(care.map((l) => l.day)).size,
+    harvest: harvestTotals(logs.filter((l) => l.type === 'harvest')),
+    streak: streaks(allCare, today).current,
+  };
+}
+
