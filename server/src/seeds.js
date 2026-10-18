@@ -73,3 +73,71 @@ export function nextStep(s, today) {
 const sowingOut = (row, today) => { const s = { ...row, done: parse(row.done, {}), details: parse(row.details, null) }; return { ...s, step: nextStep(s, today) }; };
 const seedOut = (s) => ({ ...s, details: parse(s.details, null) });
 
+function mine(table, rowId, userId) {
+  const r = one(`SELECT t.* FROM ${table} t JOIN garden_members m ON m.garden_id = t.garden_id WHERE t.id = ? AND m.user_id = ?`, rowId, userId);
+  if (!r) throw new HttpError(404, table === 'seeds' ? 'That packet is gone.' : 'That sowing is gone.');
+  return r;
+}
+
+/** What the packet says, for plants the guide doesn't know. */
+function cleanDetails(d) {
+  const o = { depth: num(d?.depth, 0, 50, 0.5), space: num(d?.space, 1, 2000), sprout: num(d?.sprout, 1, 365) };
+  return Object.values(o).some((v) => v != null) ? o : null;
+}
+function cleanSeed(b, old = {}) {
+  const name = 'name' in b ? text(b.name, 60) : old.name;
+  if (!name) throw new HttpError(400, 'Give the seeds a name.');
+  const guide = 'guide' in b ? guideId(b.guide) : name !== old.name ? findGuide(name)?.id ?? null : old.guide ?? null;
+  return {
+    name, guide,
+    variety: 'variety' in b ? text(b.variety, 60) : old.variety ?? null,
+    category: CATEGORIES.includes(b.category) ? b.category : GUIDE[guide]?.category || old.category || 'other',
+    count: 'count' in b ? num(b.count, 0, 100000) : old.count ?? null,
+    expires: 'expires' in b ? realDate(b.expires) : old.expires ?? null,
+    notes: 'notes' in b ? text(b.notes, 500) : old.notes ?? null,
+    details: 'details' in b ? cleanDetails(b.details) : parse(old.details, null),
+  };
+}
+
+/** How good each month is for every plant in the guide, from the garden's own climate. Empty without a location. */
+async function seasons(garden) {
+  if (garden.lat == null) return {};
+  let climate;
+  try { climate = await getClimate(garden.lat, garden.lon); } catch { return {}; }
+  const out = {};
+  for (const g of Object.values(GUIDE)) {
+    if (g.way === 'other') continue;
+    try { out[g.id] = cropCalendar(g.key, climate).months.map((m) => m.sow || (m.indoors ? 'trays' : null)); } catch { /* not in the calendar */ }
+  }
+  return out;
+}
+
+seedsRouter.get('/seed-guide', (req, res) => {
+  res.json({ guide: Object.values(GUIDE).map(({ id: gid, name, also, category, way, alt, depth, space, warm, days, weeks, years, light, soak, nick, cold, pond, save, tip }) => ({ id: gid, name, also, category, way, alt, depth, space, warm, days, weeks, years, light, soak, nick, cold, pond, save, tip })) });
+});
+
+seedsRouter.get('/gardens/:id/seeds', h(async (req, res) => {
+  const g = gardenFor(req.params.id, req.user.id), today = localDate(g.timezone);
+  res.json({
+    today, season: req.query.brief ? {} : await seasons(g),
+    seeds: all('SELECT * FROM seeds WHERE garden_id = ? ORDER BY created_at DESC, rowid DESC', g.id).map(seedOut),
+    sowings: all("SELECT * FROM sowings WHERE garden_id = ? AND status = 'growing' ORDER BY sown_on, rowid", g.id).map((s) => sowingOut(s, today)),
+    past: all("SELECT * FROM sowings WHERE garden_id = ? AND status <> 'growing' ORDER BY sown_on DESC, rowid DESC LIMIT 12", g.id).map((s) => sowingOut(s, today)),
+  });
+}));
+
+seedsRouter.post('/gardens/:id/seeds', (req, res) => {
+  const g = gardenFor(req.params.id, req.user.id), s = cleanSeed(req.body), sid = id();
+  if (one('SELECT COUNT(*) AS n FROM seeds WHERE garden_id = ?', g.id).n >= 300) throw new HttpError(400, 'Your seed box is full. Remove some packets first.');
+  run('INSERT INTO seeds (id, garden_id, guide, name, variety, category, count, expires, notes, details) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    sid, g.id, s.guide, s.name, s.variety, s.category, s.count, s.expires, s.notes, s.details && JSON.stringify(s.details));
+  res.json({ seed: seedOut(one('SELECT * FROM seeds WHERE id = ?', sid)) });
+});
+
+seedsRouter.patch('/seeds/:id', (req, res) => {
+  const old = mine('seeds', req.params.id, req.user.id), s = cleanSeed(req.body, old);
+  run('UPDATE seeds SET guide = ?, name = ?, variety = ?, category = ?, count = ?, expires = ?, notes = ?, details = ? WHERE id = ?',
+    s.guide, s.name, s.variety, s.category, s.count, s.expires, s.notes, s.details && JSON.stringify(s.details), old.id);
+  res.json({ seed: seedOut(one('SELECT * FROM seeds WHERE id = ?', old.id)) });
+});
+
