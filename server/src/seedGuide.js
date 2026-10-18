@@ -84,3 +84,86 @@ alt('rosemary', 'Rosemary', 'salvia rosmarinus', 'herb', 'Push 10 cm soft cuttin
 alt('lemongrass', 'Lemongrass', 'cymbopogon', 'herb', 'Stand a fresh stalk from the shop in 3 cm of water. Plant it once roots show.');
 alt('gotukola', 'Gotu kola', 'centella', 'herb', 'Plant a runner with roots attached in damp, lightly shaded soil. It spreads by itself.', { also: ['gotukola', 'pennywort'], t: [8, 20, 32, 38], h: 15, water: 1, shade: true, harvest: 'Snip leaves once it has filled its patch.' });
 
+// ---- flowers
+g('sunflower', 'Sunflower', 'helianthus', 'flower', 'direct', 2.5, 40, [18, 30], [6, 12], { years: 5, save: 'Wait until the back of the head is brown, then cut it, hang it up to dry and rub out the seeds.', tip: 'Cover the seeds with a net: birds and squirrels love them.' });
+g('marigold', 'Marigold', 'tagetes', 'flower', 'either', 0.5, 25, [18, 30], [4, 10], { years: 2, save: 'head', also: ['daspethiya'] });
+g('zinnia', 'Zinnia', 'zinnia', 'flower', 'direct', 0.6, 25, [21, 30], [4, 8], { years: 4, save: 'head', tip: 'One of the easiest cut flowers in warm weather. Snip blooms often and more will come.' });
+g('cosmos', 'Cosmos', 'cosmos', 'flower', 'direct', 0.6, 30, [18, 30], [5, 10], { save: 'head', tip: 'Don’t feed it much: rich soil gives leaves and few flowers.', t: [3, 16, 31, 37], h: 100 });
+g('petunia', 'Petunia', 'petunia', 'flower', 'tray', 0, 25, [21, 27], [7, 14], { weeks: 9, years: 2, light: true, save: 'head', tip: 'The seeds are like dust. Press them onto damp mix and don’t cover them.' });
+g('balsam', 'Balsam', 'impatiens', 'flower', 'either', 0.5, 25, [21, 30], [5, 12], { save: 'Touch a fat green pod gently and it bursts. Hold a bag around it to catch the seeds, then dry them.', also: ['kudalu', 'impatiens', 'touch me not'], t: [8, 18, 31, 36], h: 50, water: 2 });
+g('cockscomb', 'Cockscomb', 'celosia', 'flower', 'either', 0.3, 25, [21, 32], [6, 12], { years: 4, light: true, save: 'head', also: ['celosia'], t: [10, 20, 33, 39], h: 60 });
+g('gomphrena', 'Globe amaranth', 'gomphrena', 'flower', 'either', 0.5, 25, [21, 30], [7, 14], { weeks: 6, soak: 24, save: 'head', also: ['gomphrena'], t: [8, 20, 33, 39], h: 50 });
+g('mossrose', 'Moss rose', 'portulaca', 'flower', 'either', 0, 20, [21, 30], [5, 14], { light: true, save: 'head', also: ['portulaca'], t: [8, 20, 34, 41], h: 15, water: 6 });
+g('butterflypea', 'Butterfly pea', 'clitoria', 'flower', 'direct', 1.5, 40, [21, 33], [7, 20], { soak: 24, nick: true, save: 'pod', also: ['clitoria', 'katarolu', 'blue pea'], tip: 'Give it something to climb. The blue flowers make a blue tea.', t: [10, 21, 33, 39], h: 250, edible: true });
+g('morningglory', 'Morning glory', 'ipomoea', 'flower', 'direct', 1.5, 30, [18, 30], [5, 14], { soak: 24, nick: true, save: 'pod', also: ['morning glories'], t: [7, 18, 32, 38], h: 300, toxic: true });
+g('nasturtium', 'Nasturtium', 'tropaeolum', 'flower', 'direct', 2, 30, [13, 24], [7, 14], { years: 5, soak: 12, save: 'Collect the wrinkled seeds that fall under the plant and dry them until hard and pale.', t: [2, 13, 25, 31], h: 35, edible: true });
+g('snapdragon', 'Snapdragon', 'antirrhinum', 'flower', 'tray', 0, 22, [15, 23], [8, 16], { weeks: 9, light: true, save: 'head', t: [-3, 12, 24, 30], h: 60 });
+g('pansy', 'Pansy', 'viola', 'flower', 'tray', 0.3, 18, [15, 21], [8, 20], { weeks: 10, years: 2, save: 'head', also: ['pansies', 'viola'], tip: 'It sprouts best in the dark and cool. Cover the tray until you see green.', t: [-8, 8, 21, 28], h: 20 });
+g('sweetpea', 'Sweet pea', 'lathyrus', 'flower', 'either', 2, 15, [12, 20], [8, 20], { soak: 24, nick: true, save: 'pod', t: [-4, 10, 22, 28], h: 180, toxic: true });
+g('cornflower', 'Cornflower', 'centaurea', 'flower', 'direct', 1, 20, [14, 22], [7, 14], { years: 4, save: 'head', t: [-8, 11, 25, 31], h: 70 });
+g('poppy', 'Poppy', 'papaver', 'flower', 'direct', 0, 20, [10, 20], [8, 24], { years: 4, light: true, save: 'Wait until the pods are dry and the little holes open, then tip the seeds out like a pepper pot.', also: ['poppies'], tip: 'Scatter and leave alone: poppies hate being moved.', t: [-10, 10, 23, 29], h: 60, toxic: true });
+g('aster', 'China aster', 'callistephus', 'flower', 'tray', 0.5, 25, [18, 24], [7, 14], { weeks: 7, years: 1, save: 'head', also: ['aster'], t: [1, 14, 27, 32], h: 50 });
+g('dahliaseed', 'Dahlia', 'dahlia', 'flower', 'tray', 0.5, 40, [18, 25], [5, 14], { weeks: 7, save: 'head', tip: 'Seed-grown dahlias are a surprise mix. For an exact copy, plant a tuber.' });
+g('fourclock', 'Four o’clock', 'mirabilis', 'flower', 'direct', 1.5, 45, [18, 30], [7, 14], { years: 4, soak: 12, save: 'Pick the black, pepper-like seeds as they drop. They are poisonous, so keep them from children and pets.', also: ['four o clock', 'mirabilis', 'hendirikka'], t: [5, 18, 33, 39], h: 80, toxic: true });
+alt('rose', 'Rose', 'rosa', 'flower', 'Root a pencil-length cutting, taken just below a leaf joint, in damp, gritty mix for 4–8 weeks.');
+alt('hibiscus', 'Hibiscus', 'hibiscus', 'flower', 'Root 12 cm cuttings from soft new growth in damp mix, covered with a bag.');
+alt('bougainvillea', 'Bougainvillea', 'bougainvillea', 'flower', 'Root 15 cm woody cuttings in gritty mix. Keep them just damp.');
+alt('jasmine', 'Jasmine', 'jasminum', 'flower', 'Root 10 cm cuttings, or pin a low stem into the soil until it roots.');
+
+// ---- pond plants
+g('lotus', 'Lotus', 'nelumbo', 'flower', 'tray', 2, 100, [25, 32], [4, 14], { weeks: 8, years: 20, nick: true, soak: 72, pond: true, save: 'Wait until the pod is brown and the seeds rattle. Dried hard and dark, they keep for many years.', also: ['nelum'], tip: 'File the hard shell at the dented end until you see cream inside. Keep it in warm water, changed every day, and it will swell and sprout. Then press it into heavy soil under 5 cm of water.' });
+alt('waterlily', 'Water lily', 'nymphaea', 'flower', 'Split the root and replant a piece with a growing tip in a basket of heavy soil.', { also: ['water lilies', 'olu', 'manel'], pond: true });
+alt('kumudu', 'Water snowflake (kumudu)', 'nymphoides', 'flower', 'Cut off a floating leaf with roots under it and press it into wet soil.', { also: ['kumudu'], pond: true });
+
+// ---- succulents
+alt('succulent', 'Succulents', 'echeveria', 'succulent', 'Twist off a whole leaf, let it dry for three days, then lay it on gritty soil. Seeds take many months.', { also: ['succulent', 'echeveria', 'sedum'] });
+g('cactusseed', 'Cactus', 'opuntia', 'succulent', 'tray', 0, 8, [21, 30], [10, 40], { weeks: 40, light: true, save: 'fleshy', also: ['cacti'], tip: 'Keep the pot in a clear bag until they sprout. They stay tiny for the first year.' });
+
+export const GUIDE = G;
+
+// New plants join the care library, under every name people might type.
+const namesOf = (p) => [p.name.replace(/ \(.*/, ''), ...(p.also || [])].map((s) => s.toLowerCase().replace(/’/g, "'"));
+for (const p of Object.values(G)) {
+  if (p.t && !LIBRARY[p.key]) {
+    const toxicity = p.toxic ? { pets: 'Can make pets ill if eaten', humans: 'Do not eat the seeds' }
+      : { pets: 'Check before letting pets chew it', humans: p.category === 'flower' && !p.edible ? 'Not grown for eating' : 'Edible' };
+    LIBRARY[p.key] = {
+      category: p.category, water: p.water || (p.tree ? 5 : 3), light: p.shade ? 'partial_sun' : 'full_sun', hours: p.shade ? 3 : 6, t: p.t, humidity: 'medium', soil: ['loam', 'rich, well-draining soil'], ph: [6, 7], feed: p.tree ? 60 : 30,
+      difficulty: 'easy', lifecycle: p.tree || p.way === 'other' || ['curryleaf', 'moringa'].includes(p.id) ? 'perennial' : 'annual', height: p.h, rate: p.tree ? 'medium' : 'fast', days: p.grow || null, harvest: p.harvest || null, toxicity,
+    };
+  }
+  for (const n of namesOf(p)) NAMES[n] ||= p.key;
+}
+
+/** Calendar entries for plants the sowing calendar didn't have. */
+export const EXTRA_SOW = Object.fromEntries(Object.values(G).filter((p) => p.t || p.id === 'lotus').map((p) => [p.key, {
+  name: p.name, how: { direct: 'seed', either: 'seed', tray: 'transplant', other: 'plant' }[p.way], ...(p.way === 'tray' ? { weeks: p.weeks } : {}), ...(p.tip ? { tip: p.tip } : {}),
+}]));
+
+const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const WORDS = Object.values(G).flatMap((p) => namesOf(p).map((n) => [new RegExp(`\\b${esc(n)}(e?s)?\\b`), n.length, p.id])).sort((a, b) => b[1] - a[1]);
+/** The guide entry a piece of text is about, if any. The longest name wins, so "water melon" is never "melon". */
+export function findGuide(text) {
+  const t = String(text || '').toLowerCase().replace(/[’‘]/g, "'");
+  const hit = WORDS.find(([re]) => re.test(t));
+  return hit ? G[hit[2]] : null;
+}
+
+/** The guide entry behind a calendar crop. */
+export const guideFor = (key, name) => { const g = findGuide(name); return (g?.key === key ? g : Object.values(G).find((p) => p.key === key && p.way !== 'other') || Object.values(G).find((p) => p.key === key))?.id ?? null; };
+
+export const depthText = (d) => (d === 0 ? 'on the surface, without covering it' : d < 1 ? `${Math.round(d * 10)} mm deep` : `${d} cm deep`);
+export const keeps = (p) => (p.years === 0 ? 'They don’t keep, so sow them fresh' : p.years >= 20 ? 'They keep for many years' : `They keep for about ${p.years} year${p.years === 1 ? '' : 's'}`);
+/** A seed's needs in plain sentences, for Fern. */
+export function guideText(p) {
+  if (p.way === 'other') return `**${p.name}** isn’t usually grown from seed. ${p.alt}`;
+  const prep = [p.nick && 'nick or file the hard coat', p.soak && `soak for ${p.soak} hours`, p.cold && 'chill the seeds in the fridge for 2–3 weeks'].filter(Boolean).join(', then ');
+  return [`**${p.name} from seed**`,
+    prep && `- **First:** ${prep}`,
+    `- **Sow:** ${depthText(p.depth)}${p.light ? ' (it needs light to sprout)' : ''}`,
+    `- **Where:** ${{ tray: `in trays, then plant out after about ${p.weeks} weeks`, direct: 'straight into its final place', either: `straight into the ground, or in trays for about ${p.weeks} weeks` }[p.way]}`,
+    `- **Space:** ${p.space} cm apart`,
+    `- **Warmth:** ${p.warm[0]}–${p.warm[1]}°C`,
+    `- **Sprouts in:** ${p.days[0]}–${p.days[1]} days`,
+    `- **Spare seeds:** ${keeps(p)}`, p.tip && `\n${p.tip}`].filter(Boolean).join('\n');
+}
