@@ -141,3 +141,71 @@ seedsRouter.patch('/seeds/:id', (req, res) => {
   res.json({ seed: seedOut(one('SELECT * FROM seeds WHERE id = ?', old.id)) });
 });
 
+seedsRouter.delete('/seeds/:id', (req, res) => {
+  run('DELETE FROM seeds WHERE id = ?', mine('seeds', req.params.id, req.user.id).id);
+  res.json({ ok: true });
+});
+
+seedsRouter.post('/gardens/:id/sowings', (req, res) => {
+  const g = gardenFor(req.params.id, req.user.id), b = req.body, today = localDate(g.timezone);
+  const seed = b.seed_id ? one('SELECT * FROM seeds WHERE id = ? AND garden_id = ?', String(b.seed_id), g.id) : null;
+  if (b.seed_id && !seed) throw new HttpError(404, 'That packet is gone.');
+  const guide = GUIDE[seed ? seed.guide : guideId(b.guide) || findGuide(b.name)?.id];
+  const name = text(b.name, 60) || seed?.name || guide?.name.replace(/ \(.*/, '');
+  if (!name) throw new HttpError(400, 'What did you sow?');
+  if (one("SELECT COUNT(*) AS n FROM sowings WHERE garden_id = ? AND status = 'growing'", g.id).n >= 100) throw new HttpError(400, 'That’s a lot of seedlings. Finish some first.');
+  const sown = b.sown_on ? realDate(b.sown_on) : today, count = num(b.count, 1, 10000), sid = id();
+  if (!sown || sown > today) throw new HttpError(400, 'Pick today or an earlier day.');
+  tx(() => {
+    run('INSERT INTO sowings (id, garden_id, seed_id, guide, name, category, place, count, sown_on, details) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      sid, g.id, seed?.id ?? null, guide?.id ?? null, name, seed?.category || guide?.category || (CATEGORIES.includes(b.category) ? b.category : 'other'),
+      b.place === 'ground' ? 'ground' : 'tray', count, sown, seed?.details ?? null);
+    if (seed?.count != null && count) run('UPDATE seeds SET count = MAX(0, count - ?) WHERE id = ?', count, seed.id);
+  });
+  res.json({ sowing: sowingOut(one('SELECT * FROM sowings WHERE id = ?', sid), today) });
+});
+
+// Ticks off a step: sprouted, thinned, hardened, planted (with the new plant) or failed. "undo" takes the last one back.
+const ORDER = ['sprouted', 'thinned', 'hardened'];
+seedsRouter.patch('/sowings/:id', (req, res) => {
+  const s = mine('sowings', req.params.id, req.user.id), { step, up: upNow, plant_id: pid } = req.body;
+  const today = localDate(one('SELECT timezone FROM gardens WHERE id = ?', s.garden_id).timezone), done = parse(s.done, {});
+  let { status, plant_id: plant, up } = s;
+  if (step !== 'undo' && status !== 'growing') throw new HttpError(400, 'This sowing is already finished.');
+  if (ORDER.includes(step)) {
+    if (step !== 'sprouted' && !done.sprouted) throw new HttpError(400, 'They need to sprout first.');
+    done[step] = today;
+    if (step === 'sprouted') up = num(upNow, 0, 10000) ?? up;
+  } else if (step === 'planted') {
+    plant = pid ? one('SELECT id FROM plants WHERE id = ? AND garden_id = ?', String(pid), s.garden_id)?.id ?? null : null;
+    status = 'planted'; done.planted = today;
+  } else if (step === 'failed') status = 'failed';
+  else if (step === 'undo') {
+    if (status !== 'growing') { status = 'growing'; delete done.planted; }
+    else delete done[ORDER.findLast((k) => done[k])];
+  } else throw new HttpError(400, 'Unknown step.');
+  run('UPDATE sowings SET done = ?, status = ?, plant_id = ?, up = ? WHERE id = ?', JSON.stringify(done), status, plant, up, s.id);
+  res.json({ sowing: sowingOut(one('SELECT * FROM sowings WHERE id = ?', s.id), today) });
+});
+
+seedsRouter.delete('/sowings/:id', (req, res) => {
+  run('DELETE FROM sowings WHERE id = ?', mine('sowings', req.params.id, req.user.id).id);
+  res.json({ ok: true });
+});
+
+const TELL = {
+  sprout: (n) => [`Look for ${n} sprouts`, 'They could be showing from today. Keep the soil damp, not soggy.'],
+  late: (n) => [`No ${n} sprouts yet?`, 'They are later than usual. Open Seeds to see what might be wrong.'],
+  thin: (n) => [`Thin your ${n} seedlings`, 'Keep the strongest and snip the rest, so they don’t compete.'],
+  harden: (n) => [`Toughen up your ${n} seedlings`, 'Stand them outside for a little longer each day this week.'],
+  plant: (n) => [`Your ${n} seedlings are ready`, 'Give them a place in your garden.'],
+};
+/** One reminder for each step, on its day. The scheduler calls this for every garden. */
+export async function remindSowings(garden, today) {
+  for (const row of all("SELECT * FROM sowings WHERE garden_id = ? AND status = 'growing'", garden.id)) {
+    const s = sowingOut(row, today);
+    if (!s.step || s.step.due > today) continue;
+    const [title, body] = TELL[s.step.id](s.name);
+    await notifyGarden(garden.id, { kind: 'task', title, body, url: '/seeds', dedupeKey: `seed:${s.id}:${s.step.id}:${s.step.due}` });
+  }
+}
