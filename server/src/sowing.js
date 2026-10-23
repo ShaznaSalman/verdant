@@ -80,3 +80,75 @@ function monthFit(e, m, warmer = 0) {
   return !warmer && m.mean >= idealMin - 1 && m.mean <= idealMax + 1 ? 'good' : 'ok';
 }
 
+export function cropCalendar(key, climate) {
+  const e = LIBRARY[key];
+  const s = SOW[key];
+  let fits = climate.map((m) => monthFit(e, m));
+  let heatTolerant = false;
+  const windowOk = (f, n) => f.some((_, i) => Array.from({ length: n }, (_, k) => f[mod(i + k)]).every(Boolean));
+  const months = climate.map((m) => ({ sow: null, indoors: false, harvest: false, wet: m.rain > 400 }));
+  const growMonths = e.days ? Math.max(1, Math.min(4, Math.round(e.days / 30))) : 2;
+  // Too warm here? Heat-tolerant varieties in part shade can stretch the range by a few degrees.
+  if (!s.chill && !windowOk(fits, growMonths)) {
+    const relaxed = climate.map((m) => monthFit(e, m, 3));
+    if (windowOk(relaxed, growMonths) && climate.some((m) => m.tmax > e.t[3])) { fits = relaxed; heatTolerant = true; }
+  }
+
+  if (s.chill) {
+    // Bulbs that need winter cold: plant in cool months that lead into at least one cold (<= 8°C) month.
+    const cold = climate.map((m) => m.mean <= 8);
+    if (cold.some(Boolean)) {
+      climate.forEach((m, i) => {
+        if (m.mean > 8 && m.mean <= 15 && [1, 2, 3].some((k) => cold[mod(i + k)])) months[i].sow = 'good';
+      });
+    }
+  } else {
+    for (let i = 0; i < 12; i++) {
+      const window = Array.from({ length: growMonths }, (_, k) => fits[mod(i + k)]);
+      if (window.some((f) => !f)) continue;
+      // Seeds need warmth to sprout: the sowing month itself must fit.
+      months[i].sow = window.filter((f) => f === 'good').length >= Math.ceil(window.length / 2) ? 'good' : 'ok';
+      if (months[i].wet && months[i].sow === 'good') months[i].sow = 'ok';
+    }
+  }
+
+  // Start in trays indoors in the month(s) before the first outdoor month of each run.
+  if (s.how === 'transplant') {
+    const lead = Math.max(1, Math.ceil(((s.weeks || 6) + 2) / 4.3));
+    for (let i = 0; i < 12; i++) {
+      if (months[i].sow && !months[mod(i - 1)].sow) {
+        for (let k = 1; k <= lead; k++) if (!months[mod(i - k)].sow) months[mod(i - k)].indoors = true;
+      }
+    }
+  }
+
+  // Harvest: about `days` after sowing or planting out, for crops with a harvest.
+  if (e.days && e.harvest) {
+    const offset = Math.max(1, Math.round(e.days / 30));
+    for (let i = 0; i < 12; i++) {
+      if (!months[i].sow) continue;
+      for (let k = 0; k < (s.span || 1); k++) months[mod(i + offset + k)].harvest = true;
+    }
+  }
+
+  const sowMonths = months.filter((m) => m.sow).length;
+  return {
+    guide: guideFor(key, s.name),
+    key, name: s.name, category: e.category, how: s.how, howLabel: HOW_LABEL[s.how],
+    weeks: s.weeks || null, days: e.days || null, tip: s.tip || null, months,
+    suitable: sowMonths > 0,
+    allYear: sowMonths === 12,
+    note: heatTolerant && sowMonths ? 'It’s warm here: choose heat-tolerant varieties and give afternoon shade.' : !sowMonths ? (s.chill ? 'Needs a cold winter, which your climate doesn’t have.' : 'Your climate is too hot or too cold for it to grow well outdoors.') : null,
+  };
+}
+
+sowingRouter.get('/gardens/:id/calendar', h(async (req, res) => {
+  const g = gardenFor(req.params.id, req.user.id);
+  if (g.lat == null) throw new HttpError(400, 'Set your garden’s location first, so the calendar can use your climate.');
+  let climate;
+  try { climate = await getClimate(g.lat, g.lon); }
+  catch { throw new HttpError(503, 'Couldn’t load the climate data for your location. Try again in a minute.'); }
+  const crops = Object.keys(SOW).filter((k) => LIBRARY[k]).map((k) => cropCalendar(k, climate));
+  const month = Number(new Intl.DateTimeFormat('en-CA', { timeZone: g.timezone || 'UTC', month: 'numeric' }).format(new Date())) - 1;
+  res.json({ place: g.location_name, month, climate, crops });
+}));
