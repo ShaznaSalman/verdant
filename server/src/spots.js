@@ -187,3 +187,55 @@ spotsRouter.patch('/spots/:id', (req, res) => {
   res.json({ spot: spotOut(one('SELECT * FROM spots WHERE id = ?', s.id)) });
 });
 
+// The plants stay: they just don't have a place any more.
+spotsRouter.delete('/spots/:id', (req, res) => {
+  const s = spotFor(req.params.id, req.user.id);
+  tx(() => {
+    run('UPDATE plants SET spot = NULL WHERE garden_id = ? AND spot = ?', s.garden_id, s.name);
+    run('DELETE FROM spots WHERE id = ?', s.id);
+  });
+  res.json({ ok: true });
+});
+
+// ---- decorations
+const decorOut = (d) => ({ ...d, flip: !!d.flip, data: parse(d.data, null) });
+const CAT = { marks: ['plain', 'tabby', 'tuxedo', 'calico', 'points', 'spots'], wear: ['none', 'collar', 'bow', 'scarf', 'crown', 'hat', 'leaf'], roam: ['stay', 'near', 'far'] };
+/** Keeps only what a cat can have, so nothing odd is shown to the other people in the garden. */
+export function cleanCat(b) {
+  const out = { name: clean(b?.name, 24) };
+  for (const k of ['coat', 'eyes', 'tint']) if (/^#[0-9a-f]{6}$/i.test(b?.[k])) out[k] = b[k];
+  for (const k of Object.keys(CAT)) if (CAT[k].includes(b?.[k])) out[k] = b[k];
+  return out;
+}
+function decorFor(decorId, userId) {
+  const d = one('SELECT d.* FROM decor d JOIN garden_members m ON m.garden_id = d.garden_id WHERE d.id = ? AND m.user_id = ?', decorId, userId);
+  if (!d) throw new HttpError(404, 'That decoration is gone.');
+  return d;
+}
+
+spotsRouter.get('/gardens/:id/decor', (req, res) => {
+  const g = gardenFor(req.params.id, req.user.id);
+  res.json({ decor: all('SELECT * FROM decor WHERE garden_id = ? ORDER BY created_at, rowid', g.id).map(decorOut) });
+});
+
+spotsRouter.post('/gardens/:id/decor', (req, res) => {
+  const g = gardenFor(req.params.id, req.user.id), b = req.body;
+  if (!DECOR_KINDS.includes(b.kind)) throw new HttpError(400, 'Pick a decoration.');
+  room('decor', g.id);
+  const at = placed(b, { x: 50, y: 60 }), did = id();
+  run('INSERT INTO decor (id, garden_id, kind, x, y, size, flip) VALUES (?, ?, ?, ?, ?, ?, ?)', did, g.id, b.kind, at.x, at.y, at.size, b.flip ? 1 : 0);
+  res.json({ decor: decorOut(one('SELECT * FROM decor WHERE id = ?', did)) });
+});
+
+spotsRouter.patch('/decor/:id', (req, res) => {
+  const d = decorFor(req.params.id, req.user.id), at = placed(req.body, d);
+  const keep = d.kind === 'cat' ? cleanCat : WATERY.includes(d.kind) ? cleanPond : null;
+  const data = keep && req.body.data ? JSON.stringify(keep(req.body.data)) : d.data;
+  run('UPDATE decor SET x = ?, y = ?, size = ?, flip = ?, data = ? WHERE id = ?', at.x, at.y, at.size, ('flip' in req.body ? req.body.flip : d.flip) ? 1 : 0, data, d.id);
+  res.json({ decor: decorOut(one('SELECT * FROM decor WHERE id = ?', d.id)) });
+});
+
+spotsRouter.delete('/decor/:id', (req, res) => {
+  run('DELETE FROM decor WHERE id = ?', decorFor(req.params.id, req.user.id).id);
+  res.json({ ok: true });
+});
