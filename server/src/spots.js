@@ -117,3 +117,73 @@ export function ensureSpot(gardenId, name, indoor) {
   return (byName(gardenId, n) || create(gardenId, { name: n, kind: guessKind(n, indoor) })).name;
 }
 
+export function uniqueName(gardenId, base) {
+  if (!byName(gardenId, base)) return base;
+  for (let i = 2; ; i++) if (!byName(gardenId, `${base} ${i}`)) return `${base} ${i}`;
+}
+
+/** Every finished spot check is kept as a place on the map. */
+export function spotFromCheck(gardenId, { checkId, photos, intended, answers, result }) {
+  const base = intended ? `${clean(intended, 40)} spot` : 'New spot';
+  const kind = { ground: 'bed', raised_bed: 'raised', pot: 'patio', paving: 'patio' }[answers?.surface] || guessKind(result.observed?.surface);
+  return create(gardenId, {
+    name: uniqueName(gardenId, base[0].toUpperCase() + base.slice(1)), kind, light: result.observed?.light_estimate, photo: photos?.[0], check_id: checkId,
+    score: Number.isFinite(result.suitability_score) ? Math.round(result.suitability_score) : null, verdict: result.verdict, summary: result.summary,
+  });
+}
+
+// First run after this feature arrived: bring in the spots people had already typed or checked.
+if (isNew) {
+  tx(() => {
+    for (const p of all("SELECT id, garden_id, spot, indoor FROM plants WHERE spot IS NOT NULL AND spot != '' ORDER BY created_at")) run('UPDATE plants SET spot = ? WHERE id = ?', ensureSpot(p.garden_id, p.spot, p.indoor), p.id);
+    for (const r of all("SELECT r.* FROM ai_results r JOIN gardens g ON g.id = r.garden_id WHERE r.kind = 'site' ORDER BY r.created_at")) {
+      const input = parse(r.input, {}) || {}, result = parse(r.result, null);
+      if (result) spotFromCheck(r.garden_id, { checkId: r.id, photos: parse(r.photos, []), intended: input.intended, answers: input.answers, result });
+    }
+  });
+}
+
+function room(table, gardenId) {
+  if (one(`SELECT COUNT(*) AS n FROM ${table} WHERE garden_id = ?`, gardenId).n >= MOST[table]) throw new HttpError(400, 'Your map is full. Remove something first.');
+}
+
+function spotFor(spotId, userId) {
+  const s = one('SELECT s.* FROM spots s JOIN garden_members m ON m.garden_id = s.garden_id WHERE s.id = ? AND m.user_id = ?', spotId, userId);
+  if (!s) throw new HttpError(404, 'Spot not found.');
+  return s;
+}
+
+spotsRouter.get('/gardens/:id/spots', (req, res) => {
+  const g = gardenFor(req.params.id, req.user.id);
+  res.json({ spots: all('SELECT * FROM spots WHERE garden_id = ? ORDER BY created_at, rowid', g.id).map(spotOut) });
+});
+
+spotsRouter.post('/gardens/:id/spots', (req, res) => {
+  const g = gardenFor(req.params.id, req.user.id);
+  let name = clean(req.body.name);
+  if (!name) throw new HttpError(400, 'Give the spot a name.');
+  room('spots', g.id);
+  if (req.body.auto) name = uniqueName(g.id, name); // dropped from the tray: "Flower bed", "Flower bed 2"
+  if (byName(g.id, name)) throw new HttpError(409, `You already have a spot called “${name}”.`);
+  res.json({ spot: spotOut(create(g.id, { name, kind: req.body.kind || guessKind(name), light: req.body.light, photo: safePhoto(req.body.photo), x: req.body.x, y: req.body.y, size: req.body.size, data: req.body.data })) });
+});
+
+spotsRouter.patch('/spots/:id', (req, res) => {
+  const s = spotFor(req.params.id, req.user.id), b = req.body, n = { ...s };
+  if ('name' in b) {
+    n.name = clean(b.name);
+    if (!n.name) throw new HttpError(400, 'Give the spot a name.');
+    const same = byName(s.garden_id, n.name);
+    if (same && same.id !== s.id) throw new HttpError(409, `You already have a spot called “${same.name}”.`);
+  }
+  if (SPOT_KINDS.includes(b.kind)) n.kind = b.kind;
+  if ('light' in b) n.light = LIGHTS.includes(b.light) ? b.light : null;
+  Object.assign(n, placed(b, s));
+  if (b.data) n.data = PONDS.includes(n.kind) ? JSON.stringify(cleanPond(b.data)) : s.data;
+  tx(() => {
+    run('UPDATE spots SET name = ?, kind = ?, light = ?, x = ?, y = ?, size = ?, data = ? WHERE id = ?', n.name, n.kind, n.light, n.x, n.y, n.size, n.data, s.id);
+    if (n.name !== s.name) run('UPDATE plants SET spot = ? WHERE garden_id = ? AND spot = ?', n.name, s.garden_id, s.name);
+  });
+  res.json({ spot: spotOut(one('SELECT * FROM spots WHERE id = ?', s.id)) });
+});
+
