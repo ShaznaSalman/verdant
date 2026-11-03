@@ -263,3 +263,80 @@ textarea.input { resize: vertical; min-height: 84px; }
 .ring .val { position: absolute; inset: 0; display: grid; place-items: center; font-family: var(--font-display); font-size: 1.5rem; line-height: 1; }
 .ring .val small { display: block; font-family: var(--font); font-size: .7rem; color: var(--muted); font-weight: 600; text-align: center; }
 
+/* ---------- tasks ---------- */
+.tasks { display: flex; flex-direction: column; gap: 8px; }
+.task { display: flex; align-items: center; gap: 12px; padding: 10px 14px 10px 10px; border-radius: 10px; background: var(--surface-2); transition: transform .3s, opacity .4s; position: relative; }
+.task.done { opacity: 0; transform: translateY(16px); }
+.task .thumb { width: 48px; height: 48px; border-radius: 8px; object-fit: cover; flex: none; display: grid; place-items: center; }
+.task .thumb .plant-art { height: 48px; }
+.task .t-body { flex: 1; min-width: 0; }
+.task .t-title { font-weight: 700; font-size: 1.05rem; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.task .t-meta { font-size: .87rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.task .t-meta.adjusted { color: var(--sky); white-space: normal; }
+.task.overdue .t-meta.when { color: var(--terra); font-weight: 700; }
+.check { width: 42px; height: 42px; border-radius: 50%; border: 3px solid var(--g500); background: transparent; display: grid; place-items: center; cursor: pointer; flex: none; color: transparent; transition: all .18s; }
+.check:hover { background: var(--g300); color: #0f2f38; }
+.check.on, .soil .check.on { background: #a6b934; border-color: #a6b934; color: #0f2f38; }
+.check svg { width: 20px; height: 20px; stroke-width: 3.4; }
+.task-ico { display: inline-grid; place-items: center; }
+.task-ico svg { width: 18px; height: 18px; }
+.ti-water { color: var(--sky); } .ti-fertilize { color: var(--g500); } .ti-prune { color: var(--terra); } .ti-other { color: var(--muted); }
+.soil .task-ico { color: var(--soil-ink); }
+.burst { position: fixed; pointer-events: none; z-index: 100; }
+.burst i { position: absolute; width: 11px; height: 17px; background: var(--c); border-radius: 100% 0 100% 0; animation: burst .9s ease-out forwards; }
+.burst.water i { width: 10px; height: 10px; border-radius: 50% 50% 50% 0; }
+
+/* ---------- plants: a rack of seed packets ---------- */
+.cat-vegetable { --cat: #ff9450; } .cat-fruit { --cat: #ff8fb3; } .cat-herb { --cat: #b4e070; } .cat-flower { --cat: #ffcb3d; } .cat-houseplant { --cat: #7fd8c8; }
+.cat-succulent { --cat: #cbb0f5; } .cat-tree { --cat: #9bd98a; } .cat-grass { --cat: #e2e464; } .cat-other { --cat: #a3dcf5; }
+.plant-grid { display: grid; gap: 18px 14px; grid-template-columns: repeat(auto-fill, minmax(155px, 1fr)); }
+@media (min-width: 720px) { .plant-grid { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 26px 22px; } }
+.packet { background: var(--cat); color: #0f2f38; text-decoration: none; display: flex; flex-direction: column; position: relative; border-radius: 0 0 5px 5px; transition: transform .25s cubic-bezier(.2, .9, .3, 1); animation: fadeUp .4s ease both; margin-top: 7px; }
+/* the pinking-shear cut along the top of the packet */
+.packet::before { content: ''; position: absolute; left: 0; right: 0; top: -6px; height: 7px; background: conic-gradient(from 135deg at 50% 0, var(--cat) 90deg, transparent 0) 0 0 / 14px 7px; }
+.packet:hover { transform: translateY(-7px) rotate(-1deg); }
+.packet:nth-child(even):hover { transform: translateY(-7px) rotate(1deg); }
+.pk-top { padding: 12px 14px 10px; border-top: 2px dashed rgba(12, 46, 56, .35); margin-top: 8px; min-height: 92px; }
+.pk-name { display: block; font-family: var(--font-display); font-size: clamp(1.3rem, 3.6vw, 1.75rem); line-height: 1.02; overflow-wrap: anywhere; }
+.pk-sci { display: block; font-size: .88rem; margin-top: 5px; line-height: 1.25; }
+.pk-art { flex: 1; aspect-ratio: 1 / .78; display: grid; place-items: end center; overflow: hidden; position: relative; }
+.pk-art .plant-art { position: absolute; bottom: 0; height: 106%; }
+.pk-art img { position: absolute; inset: 0 14px; width: calc(100% - 28px); height: 100%; object-fit: cover; }
+.pk-ground { background: var(--night-2); color: #fdeedd; padding: 9px 14px 11px; font-size: .9rem; font-weight: 600; display: flex; flex-direction: column; gap: 1px; border-radius: 0 0 5px 5px; }
+.pk-ground .late { color: var(--sun); }
+.status-dot { display: inline-flex; align-items: center; gap: 6px; font-size: .9rem; font-weight: 600; }
+.status-dot::before { content: ''; width: 9px; height: 9px; border-radius: 50%; background: var(--c, var(--g500)); }
+
+.hero { position: relative; background: var(--cat); color: #0f2f38; margin: 0 calc(var(--pad) * -1); display: grid; grid-template-columns: 1fr; overflow: hidden; }
+.hero-text { padding: 20px var(--pad) 10px; z-index: 1; }
+.hero-text h1 { color: inherit; font-size: clamp(2.8rem, 9vw, 5.4rem); line-height: .95; margin: 14px 0 8px; overflow-wrap: anywhere; }
+.hero-text .sci { font-size: 1.08rem; }
+.hero-facts { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-top: 12px; font-weight: 600; align-items: center; }
+.hero-pic { position: relative; height: 250px; padding-bottom: 20px; }
+.hero-pic .plant-art { height: 100%; margin: auto; }
+.hero-pic img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.hero-soil { position: absolute; left: 0; bottom: -1px; width: 100%; height: 36px; }
+.hero-soil path { fill: var(--soil); }
+.hero .icon-btn { color: #0f2f38; border-color: rgba(12, 46, 56, .4); }
+@media (min-width: 900px) {
+  .main > .page > .plot, .main > .page > .hero { margin-top: -32px; }
+  .main > .banner ~ .page > .plot, .main > .banner ~ .page > .hero { margin-top: 0; }
+  .hero { grid-template-columns: 1.2fr 1fr; align-items: end; }
+  .hero-text { padding: 32px 10px 66px var(--pad); align-self: stretch; }
+  .hero-pic { height: 390px; }
+}
+
+/* Care facts read like the back of a packet */
+.care-grid { display: grid; grid-template-columns: 1fr; gap: 0 32px; }
+@media (min-width: 720px) { .care-grid { grid-template-columns: 1fr 1fr; } }
+.care-tile { padding: 14px 0; border-top: 2px solid var(--ink); display: grid; grid-template-columns: 112px 1fr; gap: 2px 12px; align-content: start; }
+.care-tile > * { grid-column: 2; }
+.care-tile .ct-label { grid-column: 1; grid-row: 1; font-weight: 600; color: var(--ink-2); }
+.care-tile .ct-value { font-family: var(--font-display); font-size: 1.22rem; line-height: 1.2; }
+.care-tile .ct-value::first-letter { text-transform: uppercase; }
+.care-tile .ct-note { font-size: .95rem; color: var(--ink-2); }
+.match { font-size: .92rem; font-weight: 700; display: flex; align-items: baseline; gap: 5px; }
+.match svg { flex: none; translate: 0 2px; }
+.match.good { color: var(--g700); } .match.warn { color: #8a5a00; } .match.bad { color: var(--rose); }
+[data-theme='dark'] .match.warn { color: var(--sun); }
+
