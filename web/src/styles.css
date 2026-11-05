@@ -536,3 +536,67 @@ textarea.input { resize: vertical; min-height: 84px; }
 .meter-fill { display: block; height: 100%; border-radius: 99px; min-width: 4px; }
 .meter-val { font-weight: 700; font-size: .85rem; white-space: nowrap; }
 
+.kpi-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+.kpi { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 14px 16px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.kpi-label { font-size: .82rem; color: var(--muted); font-weight: 700; }
+.kpi-value { font-size: 1.6rem; line-height: 1.2; color: var(--ink); }
+.kpi-sub { font-size: .78rem; color: var(--muted); }
+.kpi-sub .up { color: #2f7a3b; font-weight: 700; } .kpi-sub .down { color: #b4513b; font-weight: 700; }
+[data-theme='dark'] .kpi-sub .up { color: #8cc28f; } [data-theme='dark'] .kpi-sub .down { color: #e7967a; }
+.range-row { margin-bottom: 16px; flex-wrap: wrap; }
+.refetching { opacity: .55; transition: opacity .2s; }
+
+.data-table { width: 100%; border-collapse: collapse; font-size: .85rem; font-variant-numeric: tabular-nums; }
+.data-table th, .data-table td { text-align: left; padding: 6px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.data-table th { color: var(--muted); font-weight: 700; }
+
+/* Sowing calendar grid */
+.cal-scroll { overflow-x: auto; }
+.cal { border-collapse: separate; border-spacing: 0; width: 100%; min-width: 640px; font-size: .85rem; }
+.cal th, .cal td { padding: 0; height: 38px; text-align: center; border-bottom: 1px solid var(--line); }
+.cal thead th { font-size: .75rem; color: var(--muted); font-weight: 700; height: 28px; }
+.cal .now { background: color-mix(in srgb, var(--g100) 70%, transparent); }
+.cal thead th.now { color: var(--g700); }
+.cal-name { position: sticky; left: 0; background: var(--surface); text-align: left !important; z-index: 1; min-width: 150px; max-width: 190px; }
+.cal-crop { border: 0; background: none; font: inherit; font-weight: 700; color: var(--ink); cursor: pointer; text-align: left; padding: 4px 8px 4px 0; width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cal tbody tr { cursor: pointer; }
+.cal tbody tr:hover td { background: var(--surface-2); }
+.cal tr.unsuitable .cal-crop { color: var(--muted); font-weight: 600; }
+.cal td { position: relative; }
+.cal-sow { display: block; height: 16px; margin: 0 1px; border-radius: 4px; }
+.cal-sow.sow { background: var(--viz-1); }
+.cal-sow.ok { background: color-mix(in srgb, var(--viz-1) 35%, transparent); }
+.cal-sow.trays { border: 2px dashed var(--viz-1); height: 12px; }
+.cal-harvest { position: absolute; left: 3px; right: 3px; bottom: 4px; height: 4px; border-radius: 2px; background: var(--viz-2); }
+.cal-legend { display: flex; flex-wrap: wrap; gap: 14px; margin-bottom: 10px; color: var(--ink-2); }
+.cal-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.cal-key { display: inline-block; width: 22px; height: 12px; border-radius: 3px; }
+.cal-key.sow { background: var(--viz-1); }
+.cal-key.ok { background: color-mix(in srgb, var(--viz-1) 35%, transparent); }
+.cal-key.trays { border: 2px dashed var(--viz-1); height: 10px; }
+.cal-key.harvest { height: 4px; background: var(--viz-2); border-radius: 2px; }
+.climate-grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 4px; }
+.climate-cell { display: flex; flex-direction: column; align-items: center; padding: 6px 0; border-radius: 10px; background: var(--surface-2); }
+.climate-cell.now { background: var(--g100); }
+@media (max-width: 520px) { .climate-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
+
+.cal-hint { display: none; margin: -4px 0 8px; }
+.ghost-chip { background: transparent; border-style: dashed; }
+@media (max-width: 640px) {
+  .cal-hint { display: block; }
+  .cal { min-width: 540px; font-size: .8rem; }
+  .cal-scroll { margin: 0; padding: 0; }
+  .cal-name { width: 112px; min-width: 112px; max-width: 112px; box-shadow: 6px 0 8px -6px rgb(0 0 0 / .12); }
+}
+
+/* Numbers in a ruled strip instead of a wall of little cards */
+.kpi-row { gap: 18px 0; }
+.kpi { background: none; border: 0; border-left: 4px solid var(--g300); border-radius: 0; padding: 0 14px; }
+.kpi-label { color: var(--ink-2); font-weight: 600; font-size: .95rem; }
+.kpi-value { font-family: var(--font-display); font-weight: 400; font-size: 2.3rem; line-height: 1.1; }
+.kpi-sub { font-size: .87rem; color: var(--ink-2); }
+.meter-label svg { vertical-align: -.22em; }
+.list-row > .plant-art { height: 46px; width: 34px; flex: none; }
+.fern-face { flex: none; }
+.fern-face.wave { animation: sway 4s ease-in-out infinite; transform-origin: 50% 100%; }
+
