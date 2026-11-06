@@ -803,3 +803,74 @@ button.mini-packet { border: 0; cursor: pointer; font-family: inherit; }
 .fern-jungle .composer .icon-btn { background: transparent; color: #0f2f38; }
 .fern-jungle .composer .btn:disabled { background: #a9c2b4; color: #0f2f38; opacity: 1; }
 
+/* ---------- fuller pages, guest strip, bell ---------- */
+.duo { display: grid; gap: 20px; align-items: start; } .duo > *, .duo-col > * { min-width: 0; }
+.duo-col { display: grid; gap: 20px; align-content: start; }
+@media (min-width: 1080px) { .duo { grid-template-columns: 1fr 1fr; gap: 28px; } .duo.flip > :last-child { order: -1; } }
+.guest-bar { margin: -16px calc(var(--pad) * -1) 16px; padding: 7px var(--pad); border-radius: 0; background: var(--strip); color: #0f2f38; }
+.guest-bar .btn { background: var(--btn-dark); color: #fff3e2; min-height: 0; padding: 6px 14px; }
+.topbar ~ .guest-bar { margin-top: 0; }
+@media (min-width: 900px) { .topbar ~ .guest-bar { margin-top: -32px; margin-bottom: 30px; } .banner ~ .jungle .jungle-hero { margin-top: 0; } }
+.main:has(.plot, .hero, .jungle, .chat-page) > .guest-bar { margin-bottom: 0; }
+.side-top { display: flex; align-items: flex-start; justify-content: space-between; padding-right: 4px; }
+.bell { position: relative; } .sidebar .bell { color: #fdebd8; border-color: var(--night-line); background: var(--night-2); width: 46px; height: 46px; margin-top: -4px; }
+.icon-btn.bell.ringing, .main:has(> .jungle) > .topbar .icon-btn.bell.ringing { background: var(--sun); border-color: var(--sun); color: #0f2f38; }
+.bell.ringing svg { transform-origin: 50% 10%; animation: ring 5s ease-in-out infinite; }
+@keyframes ring { 0%, 84%, 100% { transform: none; } 87%, 93% { transform: rotate(14deg); } 90%, 96% { transform: rotate(-14deg); } }
+@media (prefers-reduced-motion: reduce) { .bell.ringing svg { animation: none; } }
+.place-btn { border: 0; background: none; padding: 0; color: inherit; font: inherit; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; } .place-btn:hover { text-decoration: underline; }
+.tips { position: relative; overflow: hidden; border-radius: var(--radius); background: var(--grain-dark) var(--night); color: #fdebd8; padding: 26px 28px 0; min-height: 100%; display: flex; flex-direction: column; }
+.tips > :not(.clump) { position: relative; z-index: 1; } .tips .clump { bottom: -10px; } .tips h3 { color: #fdebd8; font-size: 1.9rem; }
+.tips ul { margin: 12px 0 18px; padding-left: 20px; line-height: 1.8; } .tips li::marker { color: var(--sun); }
+.tips-row { margin-top: auto; display: flex; justify-content: space-evenly; align-items: flex-end; } .tips-row .plant-art { height: 170px; margin-bottom: 12px; }
+
+/* ---------- Ask Fern, full page: the same clearing, bigger ---------- */
+.main:has(> .chat-page) { display: flex; flex-direction: column; height: 100dvh; padding-bottom: calc(var(--nav-h) + env(safe-area-inset-bottom)); }
+.chat-page { position: relative; flex: 1; min-height: 0; margin: 0 calc(var(--pad) * -1); padding: 16px var(--pad); overflow: hidden; }
+.chat-page .backdrop .clump { bottom: -10px; }
+.chat-page .chat { position: relative; z-index: 1; height: 100% !important; }
+.chat-page .msg { max-width: min(760px, 88%); }
+.chat-page .btn.ghost { background: var(--night-2); color: #fdebd8; border-color: var(--night-line); }
+.chat-page .empty p { color: #d5ddd0; }
+@media (min-width: 900px) { .main:has(> .chat-page) { padding-bottom: 0; } .chat-page { padding: 24px var(--pad) 28px; } .main:not(:has(> .guest-bar)) > .chat-page { margin-top: -32px; } }
+.icon-btn.bell { flex: none; }
+
+/* ---------- the jungle on every page ---------- */
+[data-theme='dark'] { --heat-1: #4f7d4a; }
+[data-theme='dark'] .card, [data-theme='dark'] .sheet { border-color: transparent; }
+.main { display: flex; flex-direction: column; min-height: 100vh; }
+.main > .page { flex: none; position: relative; z-index: 1; }
+.main > .jungle-foot { margin-top: auto; flex: none; }
+.main:has(> .chat-page) > .jungle-foot { display: none; }
+.guest-bar { position: relative; z-index: 2; }
+.page-vines { position: relative; height: 0; z-index: 0; pointer-events: none; }
+.page-vines .vine { top: -32px; }
+.main:has(.plot, .hero, .jungle, .chat-page) > .page-vines { display: none; }
+@media (max-width: 899px) { .page-vines .vine { top: -18px; width: 58px !important; } .page-vines .vine:first-child { display: none; } .page-vines .v2 { right: 12% !important; } .page-vines .vine:last-child { right: 0 !important; } }
+
+/* ---------- good to know / watch out for ---------- */
+.knows { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 196px), 1fr)); }
+.know { position: relative; border-radius: 14px; padding: 18px 18px 20px; color: #0f2f38; min-width: 0; }
+.know b { display: block; font-family: var(--font-display); font-weight: 400; font-size: 1.75rem; line-height: 1.05; margin-top: 12px; }
+.know p { margin-top: 6px; font-size: 1rem; line-height: 1.42; text-wrap: pretty; }
+.know-ico { position: relative; width: 58px; height: 58px; border-radius: 50%; background: #fff3e2; display: grid; place-items: center; }
+.know-ico > svg { width: 29px; height: 29px; }
+.know-ico i { position: absolute; right: -7px; bottom: -4px; width: 27px; height: 27px; border-radius: 50%; display: grid; place-items: center; color: #fff; border: 2.5px solid #fff3e2; background: var(--mark); } .know-ico i svg { width: 14px; height: 14px; }
+.know-label { position: absolute; top: 20px; right: 18px; font-weight: 700; }
+.safe-ok { --mark: #2f7a3b; background: var(--grain) #b9d78a; } .safe-care { --mark: #a85a00; background: var(--grain) #f6cf6e; } .safe-no { --mark: #b4301c; background: var(--grain) #f59b86; }
+.woes { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); }
+.woe { background: #fff3e2; color: #0f2f38; border-radius: 14px; padding: 16px 16px 0; display: grid; grid-template-columns: 92px 1fr; gap: 0 16px; align-items: center; overflow: hidden; align-content: space-between; }
+.woe > svg { width: 92px; height: 92px; }
+.woe h3 { color: #0f2f38; font-size: 1.75rem; } .woe-signs { margin-top: 4px; color: #2f4f57; }
+.woe-fix { grid-column: 1 / -1; margin: 14px -16px 0; padding: 11px 16px 13px; background: #cfe0a4; display: flex; gap: 12px; align-items: baseline; }
+.woe-fix b { font-family: var(--font-display); font-weight: 400; font-size: 1.35rem; line-height: 1; color: #1d5a2c; }
+
+/* painted shortcut cards: bright tiles against the dark leaves */
+[data-theme='dark'] .card:is(.tint-sun, .tint-rose, .tint-sky, .tint-green) {
+  --ink: #0f2f38; --ink-2: #2f4f57; --muted: #3f5960; --line: rgba(15, 47, 56, .25); --surface: #fff7ee; --surface-2: #fff3e2; --g900: #0f2f38; --g700: #1d5a4a; --g500: #3f8a4c; --g100: #fff3e2;
+  --btn: var(--btn-dark); --btn-ink: #fff3e2; color: #0f2f38 !important; background: var(--grain) var(--tile); }
+[data-theme='dark'] .card.tint-sun { --tile: #f6cf6e; } [data-theme='dark'] .card.tint-rose { --tile: #f5a893; } [data-theme='dark'] .card.tint-sky { --tile: #b4dbe0; } [data-theme='dark'] .card.tint-green { --tile: #c9dc8e; }
+@media (max-width: 560px) {
+  .know { display: grid; grid-template-columns: 58px 1fr; column-gap: 16px; padding: 14px 16px; align-items: center; } .know .know-ico { grid-row: 1 / 3; align-self: start; } .know b { margin-top: 0; } .know p { grid-column: 2; margin-top: 3px; } .know b { grid-column: 2; } .know-label { top: 16px; right: 16px; }
+}
+
