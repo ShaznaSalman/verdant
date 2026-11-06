@@ -746,3 +746,60 @@ button.mini-packet { border: 0; cursor: pointer; font-family: inherit; }
 }
 @media (max-width: 899px) { .buddy-btn { right: 10px; bottom: calc(var(--nav-h) + 10px + env(safe-area-inset-bottom)); } .buddy-face { width: 56px; height: 56px; } .buddy-face svg { width: 46px; height: 46px; } }
 
+/* ---------- Progress: the night jungle ---------- */
+.main:has(> .jungle) { background: var(--grain-dark) var(--night); }
+.jungle { color: var(--ink); --bg: var(--night); --surface: var(--night-2); --surface-2: var(--night-3); --line: var(--night-line); --soil: var(--night-2); gap: 0; }
+.main:has(> .jungle) > .topbar { color: #fdebd8; } .main:has(> .jungle) > .topbar .brand { color: #fdebd8; }
+.main:has(> .jungle) > .topbar .icon-btn, .main:has(> .jungle) > .topbar .row > * > button { background: var(--night-2); color: #fdebd8; border-color: var(--night-line); }
+.jungle-hero { position: relative; margin: 0 calc(var(--pad) * -1); min-height: 440px; display: flex; flex-direction: column; justify-content: space-between; overflow: hidden; }
+@media (min-width: 900px) { .jungle-hero { margin-top: -32px; } .banner ~ .jungle .jungle-hero { margin-top: -16px; padding-top: 0; } }
+.jungle-text { position: relative; z-index: 2; padding: 34px var(--pad) 0; }
+.jungle-text p { font-size: 1.1rem; margin: 8px 0 18px; color: #d5ddd0; }
+.jungle-text .chip:not(.on) { background: var(--night-3); color: #fdebd8; }
+.grove { position: relative; z-index: 1; display: flex; align-items: flex-end; justify-content: space-evenly; padding: 24px var(--pad) 12px; }
+.grove a { display: block; flex: 0 1 150px; min-width: 0; transition: transform .25s; } .grove a:hover { transform: translateY(-5px); }
+.grove .plant-art { width: 100%; height: auto; }
+.jungle .ledge { z-index: 0; }
+.jungle-in { position: relative; z-index: 1; width: 100%; max-width: 1640px; margin: 0 auto; padding-top: 34px; display: grid; gap: 20px; }
+.jungle-in > * { min-width: 0; }
+.jungle .card { background: var(--grain-dark) var(--surface); border-color: transparent; }
+.jungle .kpi { border-left-color: var(--sun); }
+.jungle .heat-cell:not(.pad) { border-radius: 1px 62% 1px 62%; }
+.jungle-foot { position: relative; height: 230px; margin: 0 calc(var(--pad) * -1) calc(-1 * (var(--nav-h) + 110px + env(safe-area-inset-bottom))); overflow: hidden; pointer-events: none; }
+.jungle-foot .clump { bottom: -14px; }
+@media (min-width: 900px) { .jungle-foot { height: 260px; margin-bottom: -110px; } }
+@media (max-width: 899px) { .jungle-hero { min-height: 400px; } .jungle-foot { height: calc(var(--nav-h) + 200px); } .jungle-foot .clump { bottom: var(--nav-h); scale: .7; } .grove a:nth-child(n+6) { display: none; } .grove { padding-inline: 6px; } }
+.jungle { --heat-1: #4f7d4a; }
+.jungle-foot .clump { transform-origin: 50% 100%; }
+@media (max-width: 899px) { .jungle-foot .clump { bottom: calc(var(--nav-h) + env(safe-area-inset-bottom) - 14px); } .jungle-foot { height: calc(var(--nav-h) + 180px); } }
+
+/* ---------- brush lettering on menu items and shortcut cards ---------- */
+.sidebar .side-link, .sidebar .side-link.active { font-family: var(--font-display); font-weight: 400; font-size: 1.4rem; line-height: 1.25; letter-spacing: .015em; }
+.sidebar .side-link.active { font-size: 1.6rem; }
+.side-actions .btn { font-family: var(--font-display); font-weight: 400; font-size: 1.28rem; letter-spacing: .015em; }
+.card.row b { font-family: var(--font-display); font-weight: 400; font-size: 1.45rem; line-height: 1.15; letter-spacing: .01em; }
+.side-jungle { height: 300px; }
+@media (max-height: 780px) { .side-jungle { height: 190px; } .side-jungle .clump { scale: .62; transform-origin: 40% 100%; } }
+
+/* ---------- Fern's panel: a little jungle clearing ---------- */
+.fern-jungle { --line: var(--night-line); --surface: var(--night-2); background: var(--grain-dark) var(--night); color: var(--ink); }
+.buddy-panel { border: 2px solid var(--ledge); overflow: hidden; }
+.buddy-jungle { position: absolute; inset: 0; pointer-events: none; }
+.buddy-jungle .clump { bottom: -8px; }
+.fern-jungle .chat { position: relative; z-index: 1; }
+.fern-jungle .icon-btn { background: var(--night-2); color: #fdebd8; border-color: var(--night-line); }
+.fern-jungle .chat-log { scrollbar-width: thin; scrollbar-color: var(--ledge) transparent; padding-right: 6px; }
+.fern-jungle .msg.bot .bubble { background: #fff3e2; color: #0f2f38; --ink: #0f2f38; --ink-2: #2f4f57; --g700: #1d5a4a; --g900: #0f2f38; --muted: #4c6266; border-radius: 4px 16px 16px 16px; }
+.fern-jungle .msg.user .bubble { background: var(--sun); color: #0f2f38; font-weight: 600; border-radius: 16px 16px 4px 16px; }
+.fern-jungle .bubble ul { list-style: none; padding-left: 20px; }
+.fern-jungle .bubble ul li { position: relative; }
+.fern-jungle .bubble ul li::before { content: ''; position: absolute; left: -19px; top: .5em; width: 10px; height: 10px; border-radius: 1px 70% 1px 70%; background: #3f8a4c; }
+.fern-jungle .bubble ul li:nth-child(3n+2)::before { background: #e0902a; } .fern-jungle .bubble ul li:nth-child(3n)::before { background: #a8482f; }
+.fern-jungle .suggestions button { background: #fff3e2; color: #0f2f38; border-color: transparent; border-radius: 14px 14px 14px 4px; }
+.fern-jungle .suggestions button:hover { background: var(--sun); }
+.fern-jungle .composer { background: #fff3e2; border-color: transparent; box-shadow: 0 6px 18px rgba(4, 20, 26, .4); --ink: #0f2f38; }
+.fern-jungle .composer:focus-within { border-color: var(--sun); }
+.fern-jungle .composer textarea::placeholder { color: #4c6266; opacity: 1; }
+.fern-jungle .composer .icon-btn { background: transparent; color: #0f2f38; }
+.fern-jungle .composer .btn:disabled { background: #a9c2b4; color: #0f2f38; opacity: 1; }
+
