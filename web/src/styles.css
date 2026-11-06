@@ -874,3 +874,79 @@ button.mini-packet { border: 0; cursor: pointer; font-family: inherit; }
   .know { display: grid; grid-template-columns: 58px 1fr; column-gap: 16px; padding: 14px 16px; align-items: center; } .know .know-ico { grid-row: 1 / 3; align-self: start; } .know b { margin-top: 0; } .know p { grid-column: 2; margin-top: 3px; } .know b { grid-column: 2; } .know-label { top: 16px; right: 16px; }
 }
 
+/* ---------- identified, not planted yet ---------- */
+.id-row { display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; border: 0; background: none; padding: 0; text-align: left; cursor: pointer; } .id-row img { flex: none; } .id-row:hover b { text-decoration: underline; }
+.list-row > .btn { flex: none; }
+.link-btn { align-self: flex-start; border: 0; background: none; padding: 4px 0; cursor: pointer; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+.packet.waiting { outline: 2.5px dashed var(--sun); outline-offset: 3px; }
+.packet.waiting .pk-flag { position: absolute; z-index: 3; left: 10px; top: 10px; background: var(--sun); color: #0f2f38; font-weight: 700; font-size: .9rem; padding: 3px 10px; border-radius: 6px; }
+.packet.waiting .pk-x { position: absolute; z-index: 3; right: 8px; top: 8px; width: 34px; height: 34px; background: #fff3e2; color: #0f2f38; border: 0; }
+.bed-waiting .plant-art { opacity: .5; transition: opacity .25s; } .bed-waiting button:is(:hover, :focus-visible) .plant-art { opacity: .85; } .bed-waiting .bed-thirst { background: var(--sun); color: #0f2f38; } .bed-waiting .stake { background: var(--sun); max-width: 170px; } .bed-waiting.busy { opacity: .6; }
+
+/* ---------- header strip with notifications ---------- */
+.bell-pill { display: none; }
+@media (max-width: 899px) { .guest-bar.plain { display: none; } .guest-bar > .small { flex: 1; } }
+@media (min-width: 900px) {
+  .guest-bar { position: sticky; top: 0; z-index: 20; min-height: 54px; }
+  .guest-bar .btn { background: transparent; color: #0f2f38; border: 1.5px solid var(--btn-dark); }
+  .guest-bar .btn:hover { background: var(--btn-dark); color: #fff3e2; }
+  .bell-pill { display: inline-flex; align-items: center; gap: 8px; margin-left: auto; padding: 7px 16px; border-radius: 12px; background: var(--btn-dark); color: #fff3e2; font-weight: 600; font-size: .95rem; text-decoration: none; }
+  .bell-pill:hover { background: #0f2f38; }
+  .bell-pill svg { width: 19px; height: 19px; }
+}
+.bell-pill .dot-badge { position: static; }
+
+/* ---------- hanging plants ---------- */
+.plant-art .pa-trail { transform-origin: 54% 34%; transition: transform .9s cubic-bezier(.2, .9, .3, 1), filter .9s; }
+.plant-art.sway .pa-trail { animation: trail 6s ease-in-out infinite; animation-delay: calc(var(--i, 0) * -1.3s); }
+.plant-art.droop .pa-trail { animation: none; transform: scaleX(.72); filter: saturate(.7) sepia(.35); }
+@keyframes trail { 0%, 100% { transform: rotate(-1.4deg); } 50% { transform: rotate(1.6deg); } }
+@media (prefers-reduced-motion: reduce) { .plant-art.sway .pa-trail { animation: none; } }
+
+/* ---------- themes: distance, drifting things, picker ---------- */
+.land { position: absolute; left: 0; bottom: 40px; width: 100%; height: 74%; }
+.land-rays { height: 100%; bottom: 0; }
+.jungle-foot .land { bottom: 0; height: 100%; }
+.vine.still { animation: none; }
+.vine.jelly { top: 34px; animation: bob 7s ease-in-out infinite; } .vine.jelly.v2 { top: 96px; } .vine.jelly.v4 { top: 70px; }
+@keyframes bob { 0%, 100% { transform: translateY(-9px) rotate(-3deg); } 50% { transform: translateY(13px) rotate(3deg); } }
+.page-vines .vine.jelly { top: 4px; }
+.air { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.air-page { position: fixed; z-index: 0; }
+.main:has(> .chat-page) > .air-page { display: none; }
+.air i { position: absolute; display: block; scale: var(--s); animation: fall var(--t) linear var(--w) infinite; top: -40px; }
+@keyframes fall { 0% { transform: translate(0, 0) rotate(0); } 50% { transform: translate(var(--x), 55vh) rotate(200deg); } 100% { transform: translate(0, 110vh) rotate(420deg); } }
+.air-petals i { width: 15px; height: 12px; border-radius: 80% 10% 70% 30%; background: #f9a4bd; box-shadow: inset -3px -2px 0 #ee82a4; }
+.air-snow i { width: 8px; height: 8px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1.5px rgba(120, 165, 195, .25); }
+.air-bubbles i { top: auto; bottom: -40px; width: 17px; height: 17px; border-radius: 50%; border: 2px solid rgba(190, 240, 245, .6); background: radial-gradient(circle at 32% 30%, rgba(255, 255, 255, .7) 0 14%, rgba(190, 240, 245, .12) 18%); animation-name: rise; }
+@keyframes rise { 0% { transform: translate(0, 0); } 50% { transform: translate(var(--x), -55vh); } 100% { transform: translate(0, -112vh); } }
+.air-fireflies i, .air-stars i, .air-pollen i { top: var(--y); width: 6px; height: 6px; border-radius: 50%; background: #ffe9a0; animation: glow var(--t) ease-in-out var(--w) infinite; }
+.air-fireflies i { box-shadow: 0 0 10px 3px rgba(255, 214, 110, .55); }
+.air-pollen i { background: #fff6e0; animation-duration: 16s; }
+@keyframes glow { 0%, 100% { opacity: .05; transform: translate(0, 0); } 30% { opacity: .95; } 50% { opacity: .25; transform: translate(calc(var(--x) * .4), -34px); } 70% { opacity: .85; } }
+.air-stars i { width: 4px; height: 4px; top: calc(var(--y) * .55); background: #fff0c8; animation: twinkle 4s ease-in-out var(--w) infinite; }
+@keyframes twinkle { 0%, 100% { opacity: .25; } 50% { opacity: 1; } }
+.air-butterflies i { top: var(--y); animation: flit calc(var(--t) * 2.2) ease-in-out var(--w) infinite; }
+@keyframes flit { 0%, 100% { transform: translate(0, 0) rotate(8deg); } 25% { transform: translate(120px, -50px) rotate(-10deg); } 50% { transform: translate(210px, 24px) rotate(12deg); } 75% { transform: translate(70px, 50px) rotate(-6deg); } }
+.flap { transform-origin: 20px 15px; animation: flap .5s ease-in-out infinite alternate; }
+@keyframes flap { to { transform: scaleX(.35); } }
+@media (min-width: 900px) { .air-page { left: 248px; } }
+@media (max-width: 700px) { .air i:nth-child(even) { display: none; } }
+@media (prefers-reduced-motion: reduce) { .air-petals, .air-snow, .air-leaves, .air-bubbles, .air-butterflies { display: none; } .air i, .flap, .vine.jelly { animation: none; } .air-fireflies i { opacity: .6; } }
+.buddy-panel .backdrop .clump { width: 240px !important; } .buddy-panel .backdrop .vine { width: 56px !important; display: block; }
+
+.themes { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 14px; }
+.theme-card { position: relative; border: 0; padding: 0; border-radius: 12px; overflow: hidden; text-align: left; cursor: pointer; background: var(--c-surf); color: #fdebd8; display: flex; flex-direction: column; transition: transform .2s; outline: 3px solid transparent; outline-offset: 2px; }
+.theme-card:hover { transform: translateY(-3px); } .theme-card.on { outline-color: var(--g500); } .theme-card:focus-visible { outline-color: var(--rose); }
+.theme-pic { position: relative; display: block; height: 104px; overflow: hidden; background: var(--c-sky); }
+.theme-pic .clump { bottom: -4px; } .theme-pic .vine { animation: none; top: -4px; } .theme-pic .land { bottom: 0; height: 86%; }
+.theme-pic .moon { position: absolute; right: 16%; top: 16px; width: 22px; height: 22px; border-radius: 50%; background: var(--c-sun); }
+.theme-card b { font-family: var(--font-display); font-weight: 400; font-size: 1.3rem; line-height: 1.05; padding: 10px 12px 0; } .theme-card small { padding: 3px 12px 12px; line-height: 1.3; color: #efe0d2; }
+.theme-tick { position: absolute; z-index: 2; right: 8px; top: 8px; width: 26px; height: 26px; border-radius: 50%; background: #fff3e2; color: #1d5a2c; display: grid; place-items: center; } .theme-tick svg { width: 16px; height: 16px; }
+.theme-pill { border: 0; cursor: pointer; } .theme-pill + .bell-pill { margin-left: 0; }
+.main:has(.plot, .jungle-hero) > .air-page { display: none; }
+.bed.night .bed-text .btn:not(.water) { background: var(--sun); border-color: var(--sun); color: #0f2f38; }
+.topbar { position: relative; z-index: 21; }
+.chat-page .land:not(.land-rays), .buddy-panel .land:not(.land-rays) { height: 36%; }
+[data-look='lagoon'] .bed-orb { z-index: 1; }
+
