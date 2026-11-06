@@ -668,3 +668,81 @@ button.mini-packet { border: 0; cursor: pointer; font-family: inherit; }
 .bed-pop > b { font-size: 1.5rem; }
 .btn.water { background: #2b7291; }
 
+/* plants as small painted prints */
+.cat-vegetable { --cat: #f5bd92; } .cat-fruit { --cat: #f2a596; } .cat-herb { --cat: #e6dc86; } .cat-flower { --cat: #f7d177; } .cat-houseplant { --cat: #9accbd; }
+.cat-succulent { --cat: #f6cfc4; } .cat-tree { --cat: #8dbbaa; } .cat-grass { --cat: #d5dc97; } .cat-other { --cat: #aed0d8; }
+.packet { margin-top: 0; border-radius: 8px; overflow: hidden; background: var(--grain) var(--cat); }
+.packet::before { display: none; }
+.packet .pk-art { aspect-ratio: 1 / 1.08; }
+.packet .pk-art::after { content: ''; position: absolute; inset: auto 0 0; height: 15%; background: var(--grain) var(--floor); }
+.packet .pk-art .plant-art { z-index: 1; height: 93%; bottom: 4%; }
+.packet .pk-art .clump { width: 118%; left: -9%; bottom: 13%; max-width: none; }
+.packet .pk-art img { inset: 0; width: 100%; z-index: 2; }
+.pk-label { background: var(--soil); color: var(--soil-ink); padding: 10px 14px 13px; flex: 1; }
+.pk-label .pk-name { font-size: clamp(1.6rem, 4vw, 2.05rem); line-height: 1; }
+.pk-label .pk-sci { color: var(--soil-muted); margin-top: 3px; }
+.pk-facts { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 12px; margin-top: 8px; font-size: .9rem; font-weight: 600; }
+.pk-facts .late { color: var(--sun); }
+.pk-facts .status-dot::before { background: color-mix(in srgb, var(--c) 70%, #fff3b0); }
+.mini-packet { background: var(--grain) var(--cat); border-radius: 6px; padding-top: 8px; }
+.mini-packet .plant-art { height: 112px; }
+.mini-packet.more { font-size: 1.6rem; background: var(--btn); }
+
+.hero { background: var(--grain) var(--cat); }
+.hero-text h1 { font-size: clamp(3.6rem, 11vw, 6.6rem); line-height: .88; }
+.hero::after { display: none; }
+.hero-pic { padding: 0 0 16px; }
+.hero-pic .plant-art { z-index: 1; }
+.hero-pic .clump { width: 125%; max-width: none; left: -12%; bottom: 44px; }
+.hero-pic img { z-index: 1; }
+.hero .ledge { height: 52px; }
+
+.care-tile .ct-value { font-size: 1.6rem; line-height: 1.05; }
+.kpi-value { font-size: 2.9rem; line-height: 1; } .wday .hi { font-size: 1.95rem; } .tally b { font-size: clamp(2.8rem, 6vw, 3.8rem); line-height: .95; }
+.bed-now b { font-size: clamp(2.9rem, 6.6vw, 4.2rem); line-height: .95; } .ring .val { font-size: 1.9rem; }
+.empty .e-art .plant-art, .auth-art .plant-art { height: 190px; margin: auto; }
+.list-row > .plant-art { height: 52px; width: auto; }
+.task .thumb .plant-art { height: 56px; }
+.auth-scene { background: var(--grain) var(--night); color: #fdebd8; }
+.auth-scene h1 { font-size: clamp(4.6rem, 12vw, 9rem); line-height: .82; }
+.auth-row { padding-bottom: 14px; } .auth-row span:not(.plant-art) { width: 19%; margin-inline: -1%; }
+.auth-scene .plant-art { z-index: 1; }
+@media (max-width: 899px) { .auth-row > span { width: 24% !important; } .auth-row { margin-top: 10px; } }
+
+.soil, .ledge, .bed.night .bed-sky, .auth-scene, .sidebar { --grain: var(--grain-dark); }
+.sidebar { background-image: var(--grain); }
+.packet .pk-art { flex: none; aspect-ratio: 1 / 1.16; }
+.auth-scene .v1, .auth-scene .v2 { left: auto !important; right: 26%; } .auth-scene .v2 { right: 2%; } .auth-scene .v3 { display: none; }
+.auth-row > span:not(.plant-art) { width: 23%; margin-inline: -3%; }
+.auth-scene .vine { width: 150px !important; } .auth-scene .clump { scale: 1.25; transform-origin: bottom; }
+@media (max-width: 899px) { .auth-scene .vine { width: 72px !important; } .auth-scene .v1 { right: 22%; } }
+@media (max-width: 700px) { .backdrop .v4 { display: none; } .backdrop .v2 { left: 62% !important; } }
+.packet .pk-art .plant-art { height: 80%; }
+.auth-scene .v1 { right: 18% !important; } .auth-scene .v2 { right: 1% !important; }
+@media (min-width: 900px) { .auth-scene .v1 { display: none; } .auth-scene .v2 { display: block; } }
+@media (max-width: 899px) { .auth-scene .clump { scale: .7; } }
+@media (max-width: 899px) { .hero-pic .clump { width: 84%; left: 8%; } .hero-pic .vine { display: none; } }
+
+/* ---------- Fern, floating on every page ---------- */
+.buddy.away { display: none; }
+.buddy-btn { position: fixed; z-index: 39; right: 14px; bottom: calc(var(--nav-h) + 14px + env(safe-area-inset-bottom)); display: flex; align-items: center; gap: 10px; padding: 0; border: 0; background: none; cursor: pointer; font: inherit; }
+.buddy-face { width: 68px; height: 68px; border-radius: 50%; background: #fff3e2; border: 3px solid var(--sun); display: grid; place-items: center; overflow: hidden; box-shadow: 0 8px 22px rgba(8, 32, 40, .32); transition: transform .2s; }
+.buddy-face svg { margin-top: 8px; }
+.buddy-btn:hover .buddy-face { transform: translateY(-3px) rotate(-4deg); }
+.buddy-btn:focus-visible { outline: none; } .buddy-btn:focus-visible .buddy-face { outline: 3px solid var(--g500); outline-offset: 3px; }
+.buddy-line { background: #fff3e2; color: #0f2f38; font-weight: 700; font-size: .92rem; padding: 9px 14px; border-radius: 14px 14px 4px 14px; box-shadow: 0 6px 18px rgba(8, 32, 40, .22); animation: pop .3s .5s ease both; }
+.buddy-panel { position: fixed; z-index: 50; background: var(--bg); border: 1.5px solid var(--line); border-radius: 18px; padding: 14px; box-shadow: 0 18px 50px rgba(8, 32, 40, .38); left: 10px; right: 10px; bottom: calc(var(--nav-h) + 12px + env(safe-area-inset-bottom)); height: min(560px, calc(100dvh - var(--nav-h) - 40px)); animation: popIn .22s ease; transform-origin: 100% 100%; }
+.buddy-panel.shut { display: none; }
+.buddy-panel .chat { height: 100%; }
+.buddy-panel .chat > * { min-width: 0; }
+.buddy-panel .empty { padding: 4px; }
+.main { padding-bottom: calc(var(--nav-h) + 110px + env(safe-area-inset-bottom)); }
+.main:has(> .chat) { padding-bottom: calc(var(--nav-h) + 24px + env(safe-area-inset-bottom)); }
+@media (max-width: 899px) { .buddy-btn.open, .buddy-line { display: none; } }
+@media (min-width: 900px) {
+  .buddy-btn { right: 26px; bottom: 22px; }
+  .buddy-panel { left: auto; right: 26px; bottom: 106px; width: 400px; height: min(600px, calc(100vh - 130px)); }
+  .main { padding-bottom: 110px; } .main:has(> .chat) { padding-bottom: 32px; }
+}
+@media (max-width: 899px) { .buddy-btn { right: 10px; bottom: calc(var(--nav-h) + 10px + env(safe-area-inset-bottom)); } .buddy-face { width: 56px; height: 56px; } .buddy-face svg { width: 46px; height: 46px; } }
+
