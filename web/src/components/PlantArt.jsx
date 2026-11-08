@@ -55,3 +55,76 @@ const STRANDS = [[52, -20, 72], [58, -9, 114], [95, 8, 94], [101, 21, 64]];
 const along = ([x, dx, len], k) => [x + dx * Math.sin((k * Math.PI) / 2), 63 + len * k - 9 * Math.sin(Math.PI * Math.min(1, k * 2.4)) * (1 - k)];
 const strandPath = (s) => `M${Array.from({ length: 13 }, (_, i) => along(s, i / 12).map((v) => v.toFixed(1)).join(' ')).join('L')}`;
 
+const HANG = {
+  trail: (o = {}) => {
+    const tones = o.tones || [G.leaf, G.deep, '#7fa636'];
+    return {
+      back: <>{[-62, -34, -8, 20, 48, 68].map((a, i) => <HeartLeaf key={a} x={76 + a * 0.2} y={62} a={a + 180} s={1.02} f={tones[i % 3]} splash={o.splash} />)}</>,
+      front: STRANDS.map((s, i) => {
+        const n = Math.round(s[2] / 13);
+        return <g key={i}><path d={strandPath(s)} stroke={o.stem || G.deep} strokeWidth="2.4" fill="none" strokeLinecap="round" />
+          {Array.from({ length: n }, (_, j) => { const k = (j + 0.5) / n, [x, y] = along(s, k); return <HeartLeaf key={j} x={x} y={y} a={(j + i) % 2 ? 42 : -42} s={0.76 - k * 0.22} f={tones[(i + j) % 3]} splash={o.splash} />; })}
+          {o.bloom && [0.3, 0.62, 0.95].map((k) => { const [x, y] = along(s, k + i * 0.015); return <g key={k} transform={`translate(${x + (i % 2 ? 5 : -5)} ${y})`}><path d="M-3.500 0C-5 8 -5 13 -7 18L0 15L7 18C5 13 5 8 3.500 0Z" fill={o.bloom} /><path d="M0 14V23" stroke={C.plum} strokeWidth="2" strokeLinecap="round" /></g>; })}
+          <HeartLeaf x={along(s, 1)[0]} y={along(s, 1)[1]} s={0.5} f={G.lime} splash={o.splash} /></g>;
+      }),
+    };
+  },
+  pearls: () => ({
+    back: <>{[58, 66, 74, 82, 90, 96].map((x, i) => <circle key={x} cx={x} cy={60 - (i % 2) * 4} r="6" fill={i % 2 ? G.leaf : G.lime} />)}</>,
+    front: [...STRANDS, [55, -15, 94], [62, -4, 88], [90, 3, 112], [98, 15, 80]].map((s, i) => {
+      const n = Math.round(s[2] / 8);
+      return <g key={i}><path d={strandPath(s)} stroke={G.deep} strokeWidth="1.4" fill="none" />{Array.from({ length: n + 1 }, (_, j) => { const [x, y] = along(s, j / n), f = [G.leaf, G.lime, '#6fa35a'][(i + j) % 3]; return <g key={j}><circle cx={x + (j % 2 ? 2 : -2)} cy={y} r={4.5 - (j / n) * 1.4} fill={f} /><circle cx={x + (j % 2 ? 1 : -3)} cy={y - 1.4} r="1.1" fill="#f3f0b8" /></g>; })}</g>;
+    }),
+  }),
+  spider: () => {
+    const blade = (x, dx, top, end, i) => { const tip = `${x + dx} ${end}`, c = x + dx * 0.72; return <g key={`${dx}${end}`}><path d={`M${x - 3} 66Q${c - 3} ${top} ${tip}Q${c + 3} ${top + 11} ${x + 3} 66Z`} fill={i % 2 ? G.leaf : G.deep} /><path d={`M${x} 64Q${c} ${top + 5} ${x + dx * 0.95} ${end - 5}`} stroke={G.pale} strokeWidth="1.8" fill="none" strokeLinecap="round" /></g>; };
+    const pup = (x, y) => <g key={x}>{[-100, -60, -25, 25, 60, 100].map((a, i) => <Leaf key={a} x={x} y={y} l={18} w={3.4} a={a + 180} f={i % 2 ? G.leaf : G.lime} />)}<circle cx={x} cy={y} r="2.6" fill={C.white} /></g>;
+    return {
+      back: <>{[[-30, 22, 44], [-14, 18, 30], [14, 18, 28], [32, 22, 42]].map(([dx, t, e], i) => blade(76, dx, t, e, i))}</>,
+      front: <><path d="M60 64Q40 70 44 146M92 64Q114 72 108 128" stroke={G.lime} strokeWidth="1.8" fill="none" />{[[-50, 30, 104], [-38, 40, 120], [-20, 50, 108], [20, 50, 112], [40, 38, 118], [52, 30, 98]].map(([dx, t, e], i) => blade(76 + dx * 0.2, dx, t, e, i))}{pup(44, 148)}{pup(108, 130)}</>,
+    };
+  },
+};
+/** The garden hook a hanging pot swings from. */
+const Hook = () => (
+  <>
+    <path d="M20 188V34Q20 8 48 8Q76 8 76 22" stroke="#c98f4e" strokeWidth="4.4" fill="none" strokeLinecap="round" />
+    <path d="M20 52Q22 34 40 31Q48 30 46 24" stroke="#c98f4e" strokeWidth="2.6" fill="none" strokeLinecap="round" />
+    <path d="M8 187H34" stroke="#8f5f35" strokeWidth="4.4" strokeLinecap="round" />
+    <path d="M76 21L52 66M76 21L100 66M76 21V64" stroke="#f0d6a4" strokeWidth="1.8" fill="none" strokeLinecap="round" />
+  </>
+);
+
+// First match wins, so put the specific names before the general ones.
+const KINDS = [
+  [/pothos|epipremnum|scindapsus/, 'trail'], [/heart-?leaf philodendron|philodendron hederaceum|\bhoya\b/, 'trail', { splash: G.lime }], [/\bivy\b(?! geranium)|\bhedera\b/, 'trail', { tones: [G.deep, '#2c7468', G.leaf], splash: '#cfe0b0' }],
+  [/tradescantia|wandering (dude|jew)|inch plant/, 'trail', { tones: [C.plum, '#8d3a6c', '#4f7f6a'], splash: '#d9a9c4', stem: C.plum }],
+  [/string of|senecio rowley|curio rowley|ceropegia|burro|donkey.?s? tail|sedum morgan/, 'pearls'], [/spider plant|chlorophytum/, 'spider'],
+  [/tomato|lycopersicum/, 'tomato'], [/chil|pepper|capsicum/, 'chilli'], [/eggplant|brinjal|aubergine|melongena/, 'eggplant'],
+  [/bean|pea\b|peas|pisum|phaseol|okra|abelmosch|cucumb|cucumis/, 'bean'], [/pumpkin|squash|courgette|zucchini|cucurbita|melon/, 'squash'],
+  [/beet|chard|\bbeta\b/, 'root', { f: '#a01c58' }], [/radish|raphanus|turnip/, 'root', { f: C.pink }], [/potato|tuberosum/, 'root', { f: '#a8703c' }], [/carrot|daucus/, 'root'], [/onion|garlic|chive|leek|allium/, 'bulb'],
+  [/lettuce|lactuca|spinach|spinacia|cabbage|broccoli|cauliflower|kale|brassica|chard|\bbeta\b/, 'leafy'],
+  [/lavender|lavandula/, 'sprig', { bloom: true }], [/rosemary|rosmarinus|thyme|thymus|dill/, 'sprig'], [/lemongrass|cymbopogon|bamboo/, 'grass'],
+  [/basil|ocimum|mint|mentha|sage|salvia|oregano|coriand|parsley|petroselinum/, 'basil'],
+  [/strawberr|fragaria/, 'strawberry'], [/blueberr|vaccinium|raspberr|blackberr|rubus/, 'berry'], [/banana|\bmusa\b|palm|papaya|carica papaya/, 'palm'],
+  [/grape|vitis|passion|passiflora/, 'vine'], [/lemon|lime|orange|citrus/, 'citrus'], [/mango|mangifera|guava|psidium|apple|peach/, 'mango'], [/\bfig\b|ficus carica/, 'fig'],
+  [/sunflower|helianthus/, 'sunflower'], [/marigold|tagetes|calendula/, 'daisy', { n: 14, f: '#ff8a1f', g: C.gold, eye: '#d9532c' }],
+  [/daisy|zinnia|dahlia|chrysanth|cosmos|aster/, 'daisy', { n: 14 }], [/jasmin|gardenia/, 'daisy', { n: 6, f: C.white, g: C.white }],
+  [/hibiscus|petunia|bougainvill|lantana/, 'hibiscus'], [/hydrangea|geranium|pelargonium/, 'rose', { f: '#7a5ad6', g: '#a894f0' }], [/\brosa\b|\brose\b/, 'rose'], [/tulip|daffodil|\blily\b/, 'tulip'],
+  [/calathea|goeppertia|maranta|coleus|begonia/, 'prayer'], [/monstera|philodendron/, 'monstera'], [/snake plant|sansevier|trifasciata/, 'blade'], [/fern|nephrolepis|adiantum/, 'fern'],
+  [/cact|opuntia|cereus/, 'cactus'], [/aloe|echeveria|haworthi|agave|crassula|jade|sedum|kalanchoe/, 'rosette'],
+];
+const BY_CATEGORY = { vegetable: 'leafy', fruit: 'mango', herb: 'basil', flower: 'daisy', houseplant: 'leafpot', succulent: 'cactus', tree: 'tree', grass: 'grass', other: 'sprout' };
+
+export function kindOf(plant = {}) {
+  const all = [...MORE_KINDS, ...KINDS];
+  const find = (...names) => { const n = names.filter(Boolean).join(' ').toLowerCase(); return n && all.find(([re]) => re.test(n)); };
+  // The real name decides; a nickname only helps when that says nothing (a tomato called Ivy is still a tomato).
+  const hit = find(plant.common_name, plant.name) || find(plant.scientific_name);
+  if (hit) return { kind: hit[1], opts: hit[2] };
+  const family = FAMILY[String(plant.family || plant.profile?.family || '').toLowerCase()];
+  if (family) return { kind: family };
+  const nick = find(plant.nickname);
+  return nick ? { kind: nick[1], opts: nick[2] } : { kind: BY_CATEGORY[plant.category] || 'sprout' };
+}
+
