@@ -128,3 +128,66 @@ export function kindOf(plant = {}) {
   return nick ? { kind: nick[1], opts: nick[2] } : { kind: BY_CATEGORY[plant.category] || 'sprout' };
 }
 
+// ---- pots ----
+const SHAPES = [
+  { d: 'M50 136H90C88 144 106 148 106 163C106 178 94 188 83 188H57C46 188 34 178 34 163C34 148 52 144 50 136Z', rim: [45, 95] },
+  { d: 'M41 138H99L91 184Q90 188 86 188H54Q50 188 49 184Z', rim: [37, 103], deep: 11 },
+  { d: 'M43 134H97V180Q97 188 89 188H51Q43 188 43 180Z', rim: [41, 99] },
+  { d: 'M34 139H106C106 162 95 177 82 180L86 188H54L58 180C45 177 34 162 34 139Z', rim: [32, 108] },
+  { d: 'M47 136H93C96 150 102 160 97 174Q93 188 83 188H57Q47 188 43 174C38 160 44 150 47 136Z', rim: [43, 97] },
+];
+const GLAZE = [['#d4502f', '#f2a04a', '#ffe3b0'], ['#3d7c9e', '#a5d0d4', '#fff0d2'], ['#1f8583', '#86cdbb', '#f7c66a'], ['#eba52f', '#d4502f', '#2f6f8f'], ['#2a6b74', '#f3e3bd', '#f08a55'], ['#ee9a86', '#fff0e0', '#b5452c'], ['#7c3a63', '#f0a5a0', '#f5c763']];
+const row = (n, fn) => Array.from({ length: n }, (_, i) => fn(i, 70 + (i - (n - 1) / 2) * (74 / n)));
+const PATTERNS = [
+  (p, q) => <><path d="M30 152H110M30 174H110" stroke={q} strokeWidth="2" />{row(8, (i, x) => <ellipse key={i} cx={x} cy="163" rx="3.4" ry="5.6" fill={p} />)}</>,
+  (p, q) => <><path d={`M30 170${row(10, (i) => `l4.5 ${i % 1 || -12}l4.5 12`).join('')}`} stroke={p} strokeWidth="3" fill="none" strokeLinejoin="round" /><path d="M30 150H110M30 178H110" stroke={q} strokeWidth="2.4" />{row(7, (i, x) => <circle key={i} cx={x} cy="181.500" r="1.500" fill={p} />)}</>,
+  (p, q) => <>{[0, 45, 90, 135, 180, 225, 270, 315].map((r) => <ellipse key={r} cx="70" cy="155.500" rx="3.600" ry="7.600" fill={q} transform={`rotate(${r} 70 164)`} />)}<circle cx="70" cy="164" r="4" fill={p} /><path d="M36 158q4 -5 9 -3M104 158q-4 -5 -9 -3M38 172q5 4 10 2M102 172q-5 4 -10 2" stroke={q} strokeWidth="2" fill="none" strokeLinecap="round" /></>,
+  (p) => <path d="M30 148Q70 153 110 147M30 156Q70 161 110 155M30 164Q70 169 110 163M30 172Q70 177 110 171M30 180Q70 185 110 179" stroke={p} strokeWidth="1.800" fill="none" opacity=".85" />,
+  (p, q) => <>{row(5, (i, x) => <g key={i} transform={`translate(${x} 178)`}><path d="M0 2V-20" stroke={p} strokeWidth="1.600" />{[-3, -9, -15].map((y) => <g key={y}><ellipse cx="-3.400" cy={y} rx="3.600" ry="1.700" fill={p} transform={`rotate(32 -3.400 ${y})`} /><ellipse cx="3.400" cy={y} rx="3.600" ry="1.700" fill={p} transform={`rotate(-32 3.400 ${y})`} /></g>)}</g>)}<path d="M30 150H110" stroke={q} strokeWidth="2.600" strokeDasharray="1 6" strokeLinecap="round" /></>,
+  (p, q) => <>{[[46, 156], [60, 168], [74, 154], [90, 166], [52, 180], [80, 180], [100, 154], [38, 170]].map(([x, y], i) => <circle key={i} cx={x} cy={y} r="4.600" fill={i % 3 ? p : q} />)}</>,
+];
+const hash = (s) => [...String(s)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
+
+function Pot({ seed, hang }) {
+  const id = useId();
+  const h = hash(seed), s = SHAPES[h % 5], [base, p, q] = GLAZE[(h >>> 3) % 7], deep = s.deep || 6;
+  return (
+    <svg className="pa-pot" viewBox="0 0 140 190">
+      <clipPath id={id}><path d={s.d} /></clipPath>
+      <g filter="url(#gouache)" transform={hang ? 'translate(25.6 -29.6) scale(.72)' : undefined}>
+        <path d={s.d} fill={base} />
+        <g clipPath={`url(#${id})`}>
+          {PATTERNS[(h >>> 7) % 6](p, q)}
+          <path d="M88 130H120V192H76C94 180 98 156 88 130Z" fill="#0b2a36" opacity=".2" />
+          <path d="M45 150Q41 164 48 178" stroke="#fff3d6" strokeWidth="2.400" opacity=".6" fill="none" strokeLinecap="round" />
+        </g>
+        <rect x={s.rim[0]} y="130" width={s.rim[1] - s.rim[0]} height={deep} rx="2.500" fill={mix(base, '#0b2a36', 0.22)} />
+        <path d={`M${s.rim[0] + 4} 132.500H${s.rim[1] - 14}`} stroke={p} strokeWidth="1.800" strokeLinecap="round" />
+      </g>
+    </svg>
+  );
+}
+
+/** Every drawing by name, for previews. */
+export const ALL_KINDS = [...new Set([...Object.keys(DRAW), ...Object.keys(HANG), ...Object.keys(MORE)])];
+
+// Plants that live in water stand in a cement bowl, or float when they are put in a pond.
+const IN_WATER = new Set(['waterlily', 'lotus', 'snowflake', 'waterhyacinth', 'waterlettuce']);
+const WET_FEET = new Set([...IN_WATER, 'papyrus', 'cattail', 'iris']);
+const STONES = [['#c9c3b8', '#857e74', '#e6e1d7'], ['#bfb4a2', '#7d7160', '#e2d8c6'], ['#b5b9b4', '#737a75', '#d9ddd6']];
+function Bowl({ seed, wet }) {
+  const h = hash(seed), [a, lo, hi] = STONES[h % 3], look = (h >>> 4) % 3;
+  return (
+    <svg className="pa-pot" viewBox="0 0 140 190"><g filter="url(#gouache)">
+      <path d="M44 180H96V189H44Z" fill={a} /><path d="M76 180H96V189H76Z" fill={lo} opacity=".5" />
+      <path d="M58 160H82L88 181H52Z" fill={a} /><path d="M72 160H82L88 181H74Z" fill={lo} opacity=".5" /><path d="M56 170H84" stroke={hi} strokeWidth="3.400" strokeLinecap="round" />
+      <path d="M14 138H126Q122 158 90 164H50Q18 158 14 138Z" fill={a} /><path d="M92 142H126Q122 158 90 164H72Q92 158 92 142Z" fill={lo} opacity=".42" />
+      {look === 0 && <path d="M26 152Q70 163 114 152" stroke={hi} strokeWidth="2.600" fill="none" strokeDasharray="1 6" strokeLinecap="round" />}
+      {look === 1 && [34, 52, 70, 88, 106].map((x) => <path key={x} d={`M${x - 7} 161Q${x - 8} 151 ${x} 147Q${x + 8} 151 ${x + 7} 161`} transform={`translate(${(70 - x) * 0.14} 0)`} fill="none" stroke={hi} strokeWidth="2.200" strokeLinecap="round" />)}
+      {look === 2 && <path d="M24 150Q70 161 116 150M34 157Q70 165 106 157" stroke={hi} strokeWidth="2" fill="none" strokeLinecap="round" />}
+      <ellipse cx="70" cy="138" rx="56" ry="11" fill={hi} /><ellipse cx="70" cy="138" rx="49" ry="8.500" fill={wet ? '#2f7f99' : '#5c372b'} />
+      {wet && <path d="M30 138Q44 132 62 133" stroke="#a5d0d4" strokeWidth="2" fill="none" strokeLinecap="round" />}
+    </g></svg>
+  );
+}
+
