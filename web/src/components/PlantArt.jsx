@@ -191,3 +191,60 @@ function Bowl({ seed, wet }) {
   );
 }
 
+/** A pot or cement bowl waiting for a plant. */
+export const EmptyPot = ({ bowl, seed }) => <span className="plant-art" aria-hidden>{bowl ? <Bowl seed={seed} wet /> : <><Pot seed={seed} /><svg viewBox="0 0 140 190"><ellipse cx="70" cy="131" rx="27" ry="4" fill="#5c372b" /></svg></>}</span>;
+
+/** Draws a plant record (or an explicit `kind`) in its own pot. `droop` wilts it. The same plant always gets the same pot.
+ *  `pot` can also be 'bowl' (a cement bowl) or 'water' (it floats, if it is a plant that does). */
+export function PlantArt({ plant, kind, droop, sway = true, pot = true, seed, className = '', title }) {
+  let k = kind ? { kind } : kindOf(plant);
+  if (pot === 'water' && k.kind === 'lily') k = { kind: 'waterlily' }; // "Lily" in a pond means a water lily
+  const potSeed = seed || plant?.plant_id || plant?.id || plant?.key || plant?.name || k.kind;
+  if (HANG[k.kind]) {
+    const { back, front } = HANG[k.kind](k.opts);
+    return (
+      <span className={`plant-art hanging ${sway ? 'sway' : ''} ${droop ? 'droop' : ''} ${className}`} role={title ? 'img' : undefined} aria-label={title} aria-hidden={title ? undefined : true}>
+        <svg className="pa-hook" viewBox="0 0 140 190"><g filter="url(#gouache)"><Hook />{back}</g></svg>
+        <Pot seed={potSeed} hang />
+        <svg className="pa-trail" viewBox="0 0 140 190"><g filter="url(#gouache)">{front}</g></svg>
+      </span>
+    );
+  }
+  const body = (MORE[k.kind] || DRAW[k.kind] || DRAW.sprout)(k.opts);
+  const afloat = pot === 'water' && WET_FEET.has(k.kind), bowl = pot === 'bowl' || (!afloat && pot && IN_WATER.has(k.kind));
+  const place = afloat ? 'translate(10 6)' : pot ? 'translate(10 -24)' : 'translate(-9 -23) scale(1.32)';
+  return (
+    <span className={`plant-art ${sway ? 'sway' : ''} ${droop ? 'droop' : ''} ${className}`} role={title ? 'img' : undefined} aria-label={title} aria-hidden={title ? undefined : true}>
+      {bowl && <Bowl seed={potSeed} wet={WET_FEET.has(k.kind)} />}
+      <svg className="pa-body" viewBox="0 0 140 190"><g filter="url(#gouache)" transform={bowl && IN_WATER.has(k.kind) ? 'translate(10 -13)' : place}>{body}</g></svg>
+      {pot && !bowl && !afloat && <Pot seed={potSeed} />}
+    </span>
+  );
+}
+
+const MARKS = {
+  vegetable: <><path d="M5 19C6 12 9 8 13 7L17 11C16 15 12 18 5 19Z" fill={C.orange} /><path d="M14 9C13 5 15 3 17 2C17 5 18 6 22 7C21 9 19 11 15 10Z" fill={G.leaf} /></>,
+  fruit: <><path d="M4 9Q12 4 20 9Q19 18 12 22Q5 18 4 9Z" fill={C.pink} /><path d="M6 8L12 2L18 8L12 11Z" fill={G.leaf} /></>,
+  herb: <><path d="M12 22V6" stroke={G.deep} strokeWidth="2" /><path d="M12 19C5 19 3 15 3 12C8 12 12 14 12 19ZM12 19C19 19 21 15 21 12C16 12 12 14 12 19ZM12 11C8 9 8 5 12 1C16 5 16 9 12 11Z" fill={G.leaf} /></>,
+  flower: <>{[0, 72, 144, 216, 288].map((a) => <ellipse key={a} cx="12" cy="6" rx="4.200" ry="5.200" fill={C.pink} transform={`rotate(${a} 12 12)`} />)}<circle cx="12" cy="12" r="3.600" fill={C.gold} /></>,
+  houseplant: <><path d="M12 14C4 12 4 6 5 3C11 4 12 8 12 14ZM12 14C20 12 20 6 19 3C13 4 12 8 12 14Z" fill={G.leaf} /><path d="M5 14H19L17 23H7Z" fill={'#d4502f'} /></>,
+  succulent: <><rect x="8.500" y="2" width="7" height="21" rx="3.500" fill={G.leaf} /><path d="M9 16H6Q4 16 4 14V10M15 13H18Q20 13 20 11V7" stroke={G.leaf} strokeWidth="3.600" strokeLinecap="round" fill="none" /></>,
+  tree: <><path d="M10.500 12H13.500V23H10.500Z" fill={C.soil} /><circle cx="12" cy="8.500" r="7.500" fill={G.leaf} /></>,
+  grass: <path d="M11 23C10 14 7 9 2 6C9 7 12 12 12 18C12 10 13 5 16 1C16 8 14 12 14 18C15 13 18 10 22 10C17 13 15 17 15 23Z" fill={G.leaf} />,
+  other: <><path d="M12 23V12" stroke={G.deep} strokeWidth="2.400" /><path d="M12 13C5 13 3 9 3 5C9 5 12 8 12 13ZM12 11C12 6 15 3 21 3C21 8 18 11 12 11Z" fill={G.leaf} /></>,
+};
+/** Small category mark for chips, lists and tags. */
+export const CatMark = ({ c, size = 18 }) => <svg className="cat-mark" viewBox="0 0 24 24" width={size} height={size} aria-hidden>{MARKS[c] || MARKS.other}</svg>;
+
+/** Fern: a curled fiddlehead with a face. */
+export function Fern({ size = 40, wave }) {
+  return (
+    <svg viewBox="0 0 64 64" width={size} height={size} className={`fern-face ${wave ? 'wave' : ''}`} aria-hidden>
+      <path d="M24 62C20 50 12 40 12 27A19 19 0 0 1 50 27A14 14 0 0 1 24 31" fill="none" stroke={G.leaf} strokeWidth="9" strokeLinecap="round" />
+      <circle cx="32" cy="27" r="14.500" fill={G.lime} />
+      <path d="M20 54C28 46 38 46 46 50C38 58 28 58 20 54ZM17 47C10 44 5 46 2 50C7 54 13 52 17 47Z" fill={G.leaf} />
+      <circle cx="27" cy="26" r="2.400" fill="#0f2f38" /><circle cx="37" cy="26" r="2.400" fill="#0f2f38" />
+      <path d="M28 32Q32 35.500 36 32" stroke="#0f2f38" strokeWidth="2.200" strokeLinecap="round" fill="none" />
+    </svg>
+  );
+}
