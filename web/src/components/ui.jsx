@@ -205,3 +205,82 @@ export function Toggle({ checked, onChange, label }) {
   );
 }
 
+export function GardenSwitcher() {
+  const { gardens, garden, setGardenId } = useApp();
+  const [open, setOpen] = useState(false);
+  if (!garden) return null;
+  return (
+    <div style={{ position: 'relative' }}>
+      <button className="btn ghost sm" onClick={() => setOpen((o) => !o)} aria-haspopup="listbox" aria-expanded={open}>
+        <span style={{ maxWidth: 150, overflow: 'hidden', textOverflow: 'ellipsis' }}>{garden.name}</span> <ChevronDown />
+      </button>
+      {open && (
+        <div className="card" style={{ position: 'absolute', right: 0, top: 46, zIndex: 50, minWidth: 220, padding: 8, boxShadow: 'var(--shadow)' }} role="listbox">
+          {gardens.map((g) => (
+            <button key={g.id} className="side-link" style={{ width: '100%', border: 0, background: g.id === garden.id ? 'var(--g100)' : 'transparent', color: 'var(--ink)', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 10, padding: '10px 12px', borderRadius: 12, fontWeight: 700 }}
+              onClick={() => { setGardenId(g.id); setOpen(false); }}>
+              {g.id === garden.id ? <Check size={16} /> : <span style={{ width: 16 }} />}
+              <span style={{ flex: 1, textAlign: 'left' }}>{g.name}</span>
+              <span className="tiny muted">{g.plant_count}</span>
+            </button>
+          ))}
+          <Link to="/welcome" onClick={() => setOpen(false)} className="side-link" style={{ display: 'flex', gap: 10, padding: '10px 12px', fontWeight: 700, textDecoration: 'none', color: 'var(--g700)' }}><Plus size={16} /> New or shared garden</Link>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Pick a location by GPS or by searching a town. value: {lat, lon, location_name} */
+export function LocationPicker({ value, onChange, autoFocus }) {
+  const [q, setQ] = useState('');
+  const [results, setResults] = useState([]);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const [searching, setSearching] = useState(false);
+  useEffect(() => {
+    setErr('');
+    if (q.trim().length < 2) { setResults([]); setSearching(false); return; }
+    setSearching(true);
+    const t = setTimeout(() => api(`/places?q=${encodeURIComponent(q)}`).then((d) => { setResults(d.results); if (!d.results.length) setErr(`No place called “${q.trim()}” found. Try a nearby town.`); }).catch(() => setErr('Couldn’t search just now. Check your connection and try again.')).finally(() => setSearching(false)), 300);
+    return () => clearTimeout(t);
+  }, [q]);
+  const locate = () => {
+    if (!navigator.geolocation) return setErr('Location isn’t available in this browser. Search for your town instead.');
+    setBusy(true); setErr('');
+    navigator.geolocation.getCurrentPosition(async (pos) => {
+      const lat = +pos.coords.latitude.toFixed(4), lon = +pos.coords.longitude.toFixed(4);
+      const { name } = await api(`/places?lat=${lat}&lon=${lon}`).catch(() => ({}));
+      onChange({ lat, lon, location_name: name || 'My location' });
+      setBusy(false);
+    }, () => { setErr('Couldn’t get your location. Search for your town instead.'); setBusy(false); }, { timeout: 12000 });
+  };
+  return (
+    <div className="stack">
+      {value?.lat != null && (
+        <div className="row tag" style={{ padding: '8px 12px', alignSelf: 'flex-start' }}><MapPin size={15} /> {value.location_name || `${value.lat}, ${value.lon}`}</div>
+      )}
+      <div className="row">
+        <div style={{ position: 'relative', flex: 1 }}>
+          <Search size={17} style={{ position: 'absolute', left: 13, top: 14, color: 'var(--muted)' }} />
+          <input className="input" style={{ paddingLeft: 38 }} placeholder="Search your town or city" autoFocus={autoFocus} value={q} onChange={(e) => setQ(e.target.value)} />
+        </div>
+        <button type="button" className="btn soft" onClick={locate} disabled={busy} title="Use my location">
+          {busy ? <Spinner /> : <LocateFixed />}<span className="hide-sm">Use GPS</span>
+        </button>
+      </div>
+      {searching && !results.length && <p className="row small muted"><Spinner /> Searching…</p>}
+      {err && <p className="small" style={{ color: 'var(--rose)' }}>{err}</p>}
+      {results.length > 0 && (
+        <div className="card flat" style={{ padding: 6 }}>
+          {results.map((r) => (
+            <button type="button" key={`${r.lat},${r.lon}`} className="list-row" style={{ width: '100%', border: 0, background: 'none', cursor: 'pointer', textAlign: 'left', padding: '10px' }}
+              onClick={() => { onChange({ lat: r.lat, lon: r.lon, location_name: r.name }); setQ(''); setResults([]); }}>
+              <MapPin size={16} /> {r.name}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
