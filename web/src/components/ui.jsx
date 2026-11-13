@@ -136,3 +136,72 @@ function inline(text) {
   return out;
 }
 
+/** Take or choose up to `max` photos. Holds File objects; parent uploads them. */
+export function PhotoPicker({ files, setFiles, max = 3, hint }) {
+  const camRef = useRef();
+  const pickRef = useRef();
+  const [drag, setDrag] = useState(false);
+  const [urls, setUrls] = useState([]);
+  useEffect(() => {
+    const u = files.map((f) => URL.createObjectURL(f));
+    setUrls(u);
+    return () => u.forEach(URL.revokeObjectURL);
+  }, [files]);
+  const add = (list) => {
+    const imgs = [...list].filter((f) => f.type.startsWith('image/'));
+    setFiles((cur) => [...cur, ...imgs].slice(0, max));
+  };
+  const inputs = (
+    <>
+      <input ref={camRef} type="file" accept="image/*" capture="environment" hidden onChange={(e) => { add(e.target.files); e.target.value = ''; }} />
+      <input ref={pickRef} type="file" accept="image/*" multiple={max > 1} hidden onChange={(e) => { add(e.target.files); e.target.value = ''; }} />
+    </>
+  );
+  if (!files.length) {
+    return (
+      <div
+        className={cx('dropzone', drag && 'drag')}
+        onDragOver={(e) => { e.preventDefault(); setDrag(true); }}
+        onDragLeave={() => setDrag(false)}
+        onDrop={(e) => { e.preventDefault(); setDrag(false); add(e.dataTransfer.files); }}
+      >
+        {inputs}
+        <div className="dz-ico"><Camera /></div>
+        <div>
+          <strong>Snap or drop a photo</strong>
+          <p className="muted small">{hint || 'Good light and a close, sharp view work best.'}</p>
+        </div>
+        <div className="row wrap" style={{ justifyContent: 'center' }}>
+          <button type="button" className="btn" onClick={() => camRef.current.click()}><Camera /> Take photo</button>
+          <button type="button" className="btn ghost" onClick={() => pickRef.current.click()}><ImagePlus /> Choose</button>
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div className="previews">
+      {inputs}
+      {urls.map((u, i) => (
+        <div className="preview" key={u}>
+          <img src={u} alt={`Photo ${i + 1}`} />
+          <button type="button" aria-label="Remove photo" onClick={() => setFiles((cur) => cur.filter((_, j) => j !== i))}><X /></button>
+        </div>
+      ))}
+      {files.length < max && (
+        <button type="button" className="preview add" onClick={() => pickRef.current.click()} aria-label="Add another photo">
+          <Plus />
+        </button>
+      )}
+    </div>
+  );
+}
+
+export function Toggle({ checked, onChange, label }) {
+  return (
+    <label className="switch" aria-label={label}>
+      <input type="checkbox" checked={!!checked} onChange={(e) => onChange(e.target.checked)} />
+      <span />
+    </label>
+  );
+}
+
