@@ -76,3 +76,61 @@ export default function Garden() {
     await refreshGardens(); toast('Garden deleted'); navigate('/');
   };
 
+  return (
+    <div className="page">
+      <div className="page-head"><div><h1>{g.name}</h1><p className="sub">Shared space, settings and people</p></div></div>
+      <div className="grid-2" style={{ marginBottom: 16 }}>
+        <Link to="/progress" className="card row tint-green" style={{ textDecoration: 'none', color: 'inherit', border: 0 }}><TrendingUp /><span className="spacer"><b>Progress</b><br /><span className="small">Care, harvests and health, day by day</span></span></Link>
+        <Link to="/calendar" className="card row tint-sun" style={{ textDecoration: 'none', color: 'inherit', border: 0 }}><CalendarDays /><span className="spacer"><b>Sowing calendar</b><br /><span className="small">What to sow and plant each month</span></span></Link>
+      </div>
+
+      <section className="facts" aria-label="About this garden">
+        {facts.map((f) => (
+          <button key={f.id} type="button" className={cx('fact', !f.value && 'unset')} onClick={() => setOpen(f.id)} disabled={f.locked}>
+            {f.art}<small>{f.label}</small><b>{f.value || 'Not set'}</b><span>{f.note}</span>
+          </button>
+        ))}
+      </section>
+
+      <Link to="/map" className="map-link">
+        <span className="map-link-art" aria-hidden>{['raised', 'patio', 'bed'].map((k) => <PlaceArt key={k} kind={k} />)}</span>
+        <span><b>Garden map</b><small>See your beds, pots and rooms as a painting</small></span><ArrowRight />
+      </Link>
+
+      <div className="duo">
+      <section className="card pad-lg stack">
+        <div className="card-head" style={{ marginBottom: 4 }}><h2>Gardening together</h2><span className="tag sky">{members.length} {members.length === 1 ? 'person' : 'people'}</span></div>
+        <p className="small muted">Everyone in the garden sees the same plants, gets the reminders and can tick off care. You&rsquo;ll see who watered what.</p>
+        <div className="code-box">{g.invite_code}</div>
+        <div className="row wrap">
+          <button className="btn" onClick={share}><Share2 /> Share invite</button>
+          <button className="btn ghost" onClick={() => { navigator.clipboard.writeText(link); toast('Link copied'); }}><Copy /> Copy link</button>
+          {owner && <button className="btn ghost" onClick={resetCode}><RefreshCw /> New code</button>}
+        </div>
+        <div style={{ marginTop: 6 }}>
+          {members.map((m) => (
+            <div key={m.id} className="list-row">
+              <span className="member-ava" style={{ background: `hsl(${[...m.id].reduce((a, c) => a + c.charCodeAt(0), 0) % 360} 35% 48%)` }}>{m.name[0].toUpperCase()}</span>
+              <div className="spacer"><b>{m.name}{m.id === user.id && ' (you)'}</b><div className="tiny muted">{m.email}</div></div>
+              {m.role === 'owner' ? <span className="tag sun"><Crown size={12} /> owner</span>
+                : (owner || m.id === user.id) && <button className="btn ghost sm" onClick={() => removeMember(m)}>{m.id === user.id ? 'Leave' : 'Remove'}</button>}
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <section className="card stack">
+        <h3>Danger zone</h3>
+        {owner ? <button className="btn danger" onClick={removeGarden}><Trash2 /> Delete this garden</button>
+          : <button className="btn danger" onClick={() => removeMember(members.find((m) => m.id === user.id))}><LogOut /> Leave this garden</button>}
+      </section>
+      </div>
+
+      {open === 'setting' && <Sheet wide title="What kind of garden?" onClose={() => setOpen(null)}><PickCards value={g.setting} onPick={(setting) => put({ setting })} options={SETTINGS.map((s) => ({ ...s, hint: TYPE_NOTE[s.id], art: <PlaceArt kind={TYPE_ART[s.id]} /> }))} /></Sheet>}
+      {open === 'place' && <Sheet title="Where is it?" onClose={() => setOpen(null)}><LocationPicker value={g} onChange={(loc) => put(loc)} autoFocus /></Sheet>}
+      {open === 'sun' && <Sheet wide title="How much sun does it get?" onClose={() => setOpen(null)}><PickCards value={g.sun_exposure} onPick={(sun_exposure) => put({ sun_exposure })} options={SUN.map((s) => ({ ...s, art: <SunArt id={s.id} /> }))} /></Sheet>}
+      {open === 'soil' && <Sheet wide title="What’s the soil like?" onClose={() => setOpen(null)}><SoilSheet g={g} onPick={put} /></Sheet>}
+      {open === 'name' && <Sheet title="Name your garden" onClose={() => setOpen(null)}><form className="stack-lg" onSubmit={(e) => { e.preventDefault(); put({ name: new FormData(e.target).get('name').trim() }); }}><input className="input" name="name" aria-label="Garden name" defaultValue={g.name} maxLength={60} required autoFocus /><button className="btn lg block">Save name</button></form></Sheet>}
+    </div>
+  );
+}
