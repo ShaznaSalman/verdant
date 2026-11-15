@@ -70,3 +70,74 @@ const Scenery = memo(({ m }) => (
   </div>
 ));
 
+const STEP = { ArrowLeft: [-2, 0], ArrowRight: [2, 0], ArrowUp: [0, -2], ArrowDown: [0, 2] };
+const inMap = (at) => ({ x: clamp(at.x, WORLD.x0 + 4, WORLD.x1 - 4), y: clamp(at.y, WORLD.y0 + 14, WORLD.y1 - 2) });
+
+function Place({ spot, plants, held, grab, nudge, onOpen, onPlant }) {
+  const n = Math.min(plants.length, SHOWN), perRow = n > 4 ? Math.ceil(n / 2) : n;
+  const I = LIGHT_ICON[spot.light];
+  const rows = n > 4 ? [plants.slice(0, perRow), plants.slice(perRow, n)] : [plants.slice(0, n)];
+  const at = { '--x': `${spot.x}%`, '--y': `${spot.y}%` };
+  return (
+    <>
+      <div className={cx('gm-place', `is-${spot.kind}`, held && 'held')} style={{ ...at, '--s': spot.size, '--n': Math.max(2, perRow), zIndex: Math.round(spot.y) + 2 }} onPointerDown={grab} onClick={(e) => !e.target.closest('.gm-plant') && onOpen(spot)}>
+        <PlaceGround kind={spot.kind} /><PlaceFish kind={spot.kind} data={spot.data} n={Math.max(2, perRow)} />
+        <div className={cx('gm-plants', rows.length > 1 && 'two')}>
+          {rows.map((r, i) => <div key={i} className="gm-row">{r.map((p, k) => {
+            const dry = p.tasks?.some((t) => t.type === 'water' && isToday(t.next_due));
+            return <button key={p.id} type="button" className="gm-plant" style={{ '--i': k + i * 3 }} onClick={() => onPlant(p)} aria-label={`${p.nickname}${dry ? ', needs water' : ''}`} title={p.nickname}>{dry && <span className="gm-drop"><Droplet size={12} fill="currentColor" /></span>}<PlantArt plant={p} pot={potIn(spot.kind)} droop={dry || ['sick', 'needs_attention'].includes(p.status)} /></button>;
+          })}</div>)}
+          {!n && ['bowl', 'patio'].includes(spot.kind) && <div className="gm-row">{[0, 1].map((i) => <span key={i} className="gm-plant gm-potless"><EmptyPot bowl={spot.kind === 'bowl'} seed={`${spot.id}${i}`} /></span>)}</div>}
+        </div>
+      </div>
+      {/* Outside the place, so a neighbour can never cover a name. */}
+      <button type="button" className={cx('gm-label', held && 'held')} style={at} onPointerDown={grab} onClick={() => onOpen(spot)} onKeyDown={nudge}
+        aria-label={`${spot.name}${spot.light ? `, ${LIGHT_LABEL[spot.light]}` : ''}, ${plants.length} plants. Enter to open, arrow keys to move`}>
+        {I && <I size={15} />}<span>{spot.name}{!n && <small>Nothing here yet</small>}</span>{plants.length > SHOWN && <i>+{plants.length - SHOWN}</i>}
+      </button>
+    </>
+  );
+}
+
+/** A cat walks about by itself, so where it is and where it was saved are different things. */
+function MapCat({ d, held, picked, grab, onPick, onKeyDown }) {
+  const el = useRef(null), look = catOf(d.data);
+  const at = useWander(d, el, held || picked);
+  const here = () => { const w = el.current.offsetParent; return { ...d, x: (el.current.offsetLeft / w.offsetWidth) * 100, y: (el.current.offsetTop / w.offsetHeight) * 100 }; };
+  return (
+    <button ref={el} type="button" className={cx('gm-decor', 'gm-cat', held && 'held', picked && 'picked', (at.pose === 'walk' ? at.left : d.flip) && 'flip')}
+      style={{ ...decorStyle({ ...d, x: at.x, y: at.y }), zIndex: 240 /* never hidden behind a wall */, transition: at.ms ? `left ${at.ms}ms linear, top ${at.ms}ms linear` : 'none' }}
+      onPointerDown={(e) => grab(e, { type: 'decor', it: here() })} onClick={() => onPick(here())} onKeyDown={onKeyDown} aria-label={`${look.name || 'Garden cat'}. Enter for options, arrow keys to move`}>
+      <CatArt look={look} pose={at.pose} />
+      {look.name && <span className="cat-name">{look.name}</span>}
+      {picked && <span className="cat-love" aria-hidden><Heart fill="currentColor" /><Heart fill="currentColor" /><Heart fill="currentColor" /></span>}
+    </button>
+  );
+}
+
+const decorStyle = (d) => ({ '--x': `${d.x}%`, '--y': `${d.y}%`, '--s': d.size, '--w': DECOR[d.kind].w, '--r': DECOR[d.kind].box[1] / DECOR[d.kind].box[0] });
+
+/** Everything that can be put on the map. Drag a picture onto it, or tap to have it placed for you. */
+function Tray({ grab, onAdd }) {
+  const [tab, setTab] = useState('spot');
+  const items = tab === 'spot' ? Object.entries(SPOT_KINDS) : Object.entries(DECOR);
+  return (
+    <section className="tray" aria-label="Add to your map">
+      <div className="tray-head">
+        <div className="segmented">
+          <button className={cx(tab === 'spot' && 'on')} aria-pressed={tab === 'spot'} onClick={() => setTab('spot')}>Growing areas</button>
+          <button className={cx(tab === 'decor' && 'on')} aria-pressed={tab === 'decor'} onClick={() => setTab('decor')}>Decorations</button>
+        </div>
+        <span className="small">{COARSE ? 'Hold a picture, then drag it onto the map. Or just tap it.' : 'Drag a picture onto the map, or click it.'}</span>
+      </div>
+      <div className="tray-items" key={tab}>
+        {items.map(([kind, k]) => (
+          <button key={kind} type="button" className="tray-item" onPointerDown={(e) => grab(e, { type: tab, kind, fresh: true })} onClick={() => onAdd({ type: tab, kind })} aria-label={`Add ${k.label}`}>
+            <span className="tray-pic">{tab === 'spot' && kind !== 'bowl' ? <PlaceGround kind={kind} /> : <DecorArt kind={kind === 'bowl' ? 'lotusurn' : kind} />}</span><span>{k.label}</span>
+          </button>
+        ))}
+      </div>
+    </section>
+  );
+}
+
