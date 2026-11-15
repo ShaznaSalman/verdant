@@ -264,3 +264,72 @@ export default function GardenMap() {
   const tool = !held && decor.find((d) => d.id === picked);
   const ghost = held?.item.fresh && boxOf(held.item);
 
+  return (
+    <div className="page">
+      <div className="page-head">
+        <div><h1>Garden map</h1><p className="sub">{plants.length} {plants.length === 1 ? 'plant' : 'plants'} in {spots.length} {spots.length === 1 ? 'spot' : 'spots'}{thirsty ? `, ${thirsty} thirsty` : ''}. {COARSE ? 'Swipe to look around. Hold anything to move it.' : 'Drag the grass to look around, or drag anything to move it.'}</p></div>
+      </div>
+
+      <Tray grab={grab} onAdd={add} />
+      <div className="gm-bar"><nav className="gm-nav" aria-label="Areas of the map">
+        {[...AREAS, { id: 'all', label: 'See it all' }].map((a) => <button key={a.id} type="button" className={cx('chip', area === a.id && 'on')} aria-pressed={area === a.id} onClick={() => flyTo(a.id)}>{a.label}</button>)}
+      </nav><SkyControl sky={sky} garden={garden} /></div>
+
+      <section className={cx('gmap', `sky-${sky.time}`, !['sun', 'cloud-sun'].includes(sky.weather) && 'dull', held && 'dragging', ghost && 'target')} ref={frame} style={{ '--sea': m.sea }} aria-label={`Map of ${garden.name}`} onPointerDown={(e) => !e.target.closest('.gm-decor, .gm-tools') && setPicked(null)}>
+        <div className="gm-world" ref={world}>
+        <Ground m={m} />
+        <Scenery m={m} />
+        {AREAS.map((a) => <b key={a.id} className="gm-area" style={{ left: `${a.at[0] * 100 + 50}%`, top: `${a.at[1] * 100 + 50}%` }}>{a.label}</b>)}
+        {decor.filter((d) => DECOR[d.kind]).map((it) => {
+          const d = now('decor', it);
+          // Stopping a cat to look at it keeps it where it stopped. That spot isn't saved unless it is carried there.
+          if (d.kind === 'cat') return <MapCat key={d.id} d={d} held={d !== it} picked={picked === d.id} grab={grab} onKeyDown={keys('decor', it)} onPick={(at) => { if (picked === d.id) return setPicked(null); setDecor((all) => all.map((x) => (x.id === d.id ? { ...x, x: at.x, y: at.y } : x))); setPicked(d.id); }} />;
+          return (
+            <button key={d.id} type="button" className={cx('gm-decor', d !== it && 'held', picked === d.id && 'picked', d.flip && 'flip')} style={{ ...decorStyle(d), zIndex: Math.round(d.y) + 2 }}
+              onPointerDown={(e) => grab(e, { type: 'decor', it })} onClick={() => setPicked(picked === d.id ? null : d.id)} onKeyDown={keys('decor', it)} aria-label={`${DECOR[d.kind].label}. Enter for options, arrow keys to move`}><DecorArt kind={d.kind} data={d.data} /></button>
+          );
+        })}
+        {spots.map((it) => {
+          const s = now('spot', it);
+          return <Place key={s.id} spot={s} held={s !== it} grab={(e) => grab(e, { type: 'spot', it })} nudge={keys('spot', it)} plants={plants.filter((p) => p.spot === s.name)} onOpen={() => setOpen({ spot: it })} onPlant={(plant) => setOpen({ plant })} />;
+        })}
+        <div className="gm-shade" aria-hidden />
+        {sky.time !== 'day' && decor.filter((d) => LIT[d.kind] && DECOR[d.kind]).map((it) => { const d = now('decor', it); return <span key={d.id} className={cx('gm-decor gm-glow', d !== it && 'held', d.flip && 'flip')} style={decorStyle(d)} aria-hidden><Glow kind={d.kind} /></span>; })}
+        {sky.time !== 'day' && spots.filter((s) => ['indoor', 'greenhouse', 'terrarium', 'balcony', 'pergola'].includes(s.kind)).map((it) => { const s = now('spot', it); return <span key={s.id} className={`gm-lamp of-${s.kind}`} style={{ '--x': `${s.x}%`, '--y': `${s.y}%`, '--s': s.size }} aria-hidden />; })}
+        {tool && (
+          <div className={cx('gm-tools', tool.y > 80 && 'above')} style={decorStyle(tool)} role="group" aria-label={`${DECOR[tool.kind].label} options`}>
+            {tool.kind === 'cat' && <button type="button" onClick={() => setOpen({ cat: tool })} aria-label="Change how it looks" title="Change how it looks"><Palette /></button>}
+            {HAS_LIFE.includes(tool.kind) && <button type="button" onClick={() => setOpen({ pond: tool })} aria-label={tool.kind === 'pond' ? 'Choose fish and flowers' : 'Choose flowers'} title={tool.kind === 'pond' ? 'Choose fish and flowers' : 'Choose flowers'}>{tool.kind === 'pond' ? <Fish /> : <Flower2 />}</button>}
+            <button type="button" onClick={() => change('decor', tool, { size: Math.max(0.6, +(tool.size - 0.2).toFixed(1)) })} disabled={tool.size <= 0.6} aria-label="Smaller" title="Smaller"><Minus /></button>
+            <button type="button" onClick={() => change('decor', tool, { size: Math.min(1.8, +(tool.size + 0.2).toFixed(1)) })} disabled={tool.size >= 1.8} aria-label="Bigger" title="Bigger"><Plus /></button>
+            <button type="button" onClick={() => change('decor', tool, { flip: !tool.flip })} aria-label="Turn around" title="Turn around"><FlipHorizontal2 /></button>
+            <button type="button" onClick={() => remove(tool)} aria-label="Remove" title="Remove"><Trash2 /></button>
+          </div>
+        )}
+        </div>
+        {!spots.length && !held && <div className="gm-hello"><h2>Your map is ready to fill</h2><p>Drag in the places where things grow: a bed, a balcony, a sunny room.</p></div>}
+        <div className="gm-zoom">
+          <button type="button" onClick={() => zoomBy(1.3)} aria-label="Zoom in" title="Zoom in"><Plus /></button>
+          <button type="button" onClick={() => zoomBy(1 / 1.3)} aria-label="Zoom out" title="Zoom out"><Minus /></button>
+          <button type="button" onClick={() => setBig(!big)} aria-label={big ? 'Make the map smaller' : 'Fill the screen'} title={big ? 'Make the map smaller' : 'Fill the screen'}>{big ? <Minimize2 /> : <Maximize2 />}</button>
+        </div>
+        <MapWeather weather={sky.weather} time={sky.time} drift={m.drift} />
+      </section>
+      {/* On <body>, because the page's entrance animation would trap a fixed element. */}
+      {ghost && createPortal(<div className="gm-ghost" style={{ width: ghost[0], height: ghost[1], left: held.cx, top: held.cy }}>{held.item.type === 'spot' && held.item.kind !== 'bowl' ? <PlaceGround kind={held.item.kind} /> : <DecorArt kind={held.item.kind === 'bowl' ? 'lotusurn' : held.item.kind} />}</div>, document.body)}
+
+      {loose.length > 0 && (
+        <section className="card pad-lg">
+          <h2>Not on the map yet</h2><p className="small muted" style={{ margin: '4px 0 14px' }}>Tap a plant to say where it lives.</p>
+          <div className="here">{loose.map((p) => <button key={p.id} type="button" onClick={() => setOpen({ plant: p })}><PlantArt plant={p} sway={false} /><span>{p.nickname}</span></button>)}</div>
+        </section>
+      )}
+      <Link to="/spot" className="card row tint-sun" style={{ textDecoration: 'none', color: 'inherit' }}><MapPinned /><span className="spacer"><b>Not sure a place is right?</b><br /><span className="small">Photograph it and Verdant checks the light and soil. It&rsquo;s saved here afterwards.</span></span></Link>
+
+      {(open?.spot || open?.add) && <SpotSheet key={open.spot?.id} spot={open.spot} fresh={open.fresh} plants={plants} onClose={() => setOpen(null)} />}
+      {open?.cat && <CatSheet cat={open.cat} onClose={() => setOpen(null)} onSave={(data) => { change('decor', open.cat, { data }); setOpen(null); setPicked(null); }} />}
+      {open?.pond && <PondSheet item={open.pond} onClose={() => setOpen(null)} onSave={(data) => { change('decor', open.pond, { data }); setOpen(null); setPicked(null); }} />}
+      {open?.plant && <PlantSheet plant={open.plant} spots={spots} onClose={() => setOpen(null)} onChanged={bump} onNew={() => setOpen({ add: true })} />}
+    </div>
+  );
+}
