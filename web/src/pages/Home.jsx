@@ -62,3 +62,78 @@ function SowRack({ garden }) {
   );
 }
 
+export default function Home() {
+  const { user, garden, version, bump } = useApp();
+  const [plants, setPlants] = useState(null);
+  const [tasks, setTasks] = useState(null);
+  const [progress, setProgress] = useState(null);
+  const [activity, setActivity] = useState([]);
+  const [weather, setWeather] = useState(null);
+  const [placing, setPlacing] = useState(false);
+  const [seedJobs, setSeedJobs] = useState([]);
+  const load = useCallback(() => {
+    if (!garden) return;
+    api(`/gardens/${garden.id}/plants`).then((d) => setPlants(d.plants)).catch(() => setPlants([]));
+    api(`/tasks?gardenId=${garden.id}&days=7`).then((d) => setTasks(d.tasks)).catch(() => setTasks([]));
+    api(`/gardens/${garden.id}/progress?days=30`).then((d) => setProgress(d.progress)).catch(() => {});
+    api(`/gardens/${garden.id}/seeds?brief=1`).then((d) => setSeedJobs(d.sowings.filter((s) => s.step.due <= d.today))).catch(() => {});
+    api(`/gardens/${garden.id}/activity`).then((d) => setActivity(d.activity)).catch(() => {});
+  }, [garden?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(load, [load, version]);
+  useEffect(() => {
+    setWeather(null);
+    if (garden?.lat != null) api(`/gardens/${garden.id}/weather`).then(setWeather).catch(() => {});
+  }, [garden?.id, garden?.lat, garden?.lon]);
+  const { waiting, add, adding } = useWaiting(garden, plants);
+  if (!garden) return null;
+
+  const today = (tasks || []).filter((t) => isToday(t.next_due));
+  const upcoming = (tasks || []).filter((t) => !isToday(t.next_due)).slice(0, 5);
+  const f = weather?.forecast;
+
+  return (
+    <div className="page wide">
+      {placing && <LocationSheet onClose={() => setPlacing(false)} />}
+      <div className="plot">
+        <Bed plants={plants} forecast={f} onCared={bump} waiting={waiting} onPlant={add} planting={adding}>
+          <div>
+            <span className="date">{new Date().toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' })}</span>
+            <h1>{greeting()}, {user.name.split(' ')[0]}</h1>
+          </div>
+          <div className="bed-now">
+            {f ? <><b>{Math.round(f.current.temp)}°</b>{f.current.text}<br /><button className="place-btn" onClick={() => setPlacing(true)} title="Change location"><MapPin size={15} /> {garden.location_name?.split(',')[0] || 'Change location'}</button></>
+              : garden.lat == null && <button className="btn sm" onClick={() => setPlacing(true)}><MapPin /> Set your location</button>}
+          </div>
+        </Bed>
+        <div className="soil">
+          <div className="soil-in">
+            <section>
+              <h2>{today.length ? `${today.length} thing${today.length === 1 ? '' : 's'} to do today` : 'Today'}</h2>
+              {tasks === null ? <p className="muted">Checking on your plants…</p>
+                : today.length ? <div className="tasks">{today.map((t) => <TaskItem key={t.id} task={t} onDone={() => bump()} />)}</div>
+                  : plants?.length ? <p>Nothing needs you today. Everything is watered and fed.</p>
+                    : <div className="stack" style={{ alignItems: 'flex-start' }}><p>Your bed is empty. Photograph a plant and Verdant will name it, plant it here and set up its care.</p><Link to="/identify" className="btn" style={{ background: '#f3ab2c', color: '#0f2f38' }}><ScanSearch /> Identify your first plant</Link></div>}
+            </section>
+            {seedJobs.length > 0 && (
+              <section>
+                <h2>Seedlings</h2>
+                {seedJobs.slice(0, 5).map((s) => (
+                  <Link key={s.id} to="/seeds?tab=seedlings" className="soon"><span className="spacer"><b>{STEP[s.step.id].title}</b></span><span className="muted">{s.name}</span></Link>
+                ))}
+              </section>
+            )}
+            {upcoming.length > 0 && (
+              <section>
+                <h2>Coming up</h2>
+                {upcoming.map((t) => (
+                  <Link key={t.id} to={`/plants/${t.plant_id}`} className="soon">
+                    <span className="spacer"><b>{t.label}</b> {t.nickname}</span>
+                    <span className="muted">{new Date(t.next_due).toLocaleDateString([], { weekday: 'short', day: 'numeric' })}</span>
+                  </Link>
+                ))}
+              </section>
+            )}
+          </div>
+        </div>
+      </div>
+
