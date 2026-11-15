@@ -137,3 +137,52 @@ export default function Home() {
         </div>
       </div>
 
+      <div className="home-rest">
+        {weather?.advisories?.length > 0 && (
+          <div className="stack">
+            {weather.advisories.map((a) => {
+              const { icon: I, tint } = ADV[a.kind] || ADV.rain;
+              return <div key={a.kind + a.date} className={`alert ${tint}`}><I size={24} className="a-ico" /><div><strong>{a.title}</strong><p>{a.body}</p></div></div>;
+            })}
+          </div>
+        )}
+        {f && <Week forecast={f} />}
+        <SowRack garden={garden} />
+
+        <div className="grid-2" style={{ gap: 38, alignItems: 'start' }}>
+          {progress?.plantCount > 0 && (
+            <section>
+              <h2 style={{ marginBottom: 14 }}>The last 30 days</h2>
+              <div className="tally">
+                <div><b>{progress.healthScore}</b><span>health out of 100</span></div>
+                <div><b>{progress.careActions}</b><span>care actions</span></div>
+                <div><b>{progress.streak}</b><span>day streak</span></div>
+              </div>
+              <p style={{ margin: '14px 0 16px', display: 'flex', flexWrap: 'wrap', gap: '4px 16px' }}>
+                {Object.entries(progress.byCategory).map(([c, n]) => <span key={c}><CatMark c={c} /> {n} {(n === 1 ? CATEGORY_META[c]?.one : CATEGORY_META[c]?.label)?.toLowerCase()}</span>)}
+              </p>
+              <Link to="/progress" className="btn">See it day by day <ArrowRight /></Link>
+            </section>
+          )}
+          {activity.length > 0 && (
+            <section>
+              <div className="card-head" style={{ marginBottom: 6 }}><h2>Garden diary</h2><Link to="/garden" className="bold">Invite someone</Link></div>
+              {activity.slice(0, 6).map((a) => (
+                <Link key={a.id} to={`/plants/${a.plant_id}`} className="list-row" style={{ textDecoration: 'none', color: 'inherit', padding: '9px 0', borderColor: 'var(--bg-2)' }}>
+                  {a.type === 'added' ? <CatMark c="other" /> : <TaskIcon type={a.type} />}
+                  <span className="spacer"><b>{a.user_name || 'Someone'}</b> {verb(a.type)} <b>{a.nickname}</b>{a.note && a.type === 'note' ? `: “${a.note.slice(0, 60)}”` : ''}</span>
+                  <span className="small muted">{ago(a.created_at)}</span>
+                  {a.photo && <img src={photoUrl(a.photo)} alt="" style={{ width: 34, height: 34, borderRadius: 4, objectFit: 'cover' }} />}
+                </Link>
+              ))}
+            </section>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function verb(type) {
+  return { water: 'watered', fertilize: 'fed', prune: 'pruned', repot: 'repotted', mist: 'misted', rotate: 'rotated', harvest: 'harvested', pest_check: 'checked for pests:', note: 'wrote about', photo: 'added a photo of', health: 'ran a health check on', added: 'added', bloom: 'spotted a bloom on', custom: 'cared for' }[type] || 'updated';
+}
