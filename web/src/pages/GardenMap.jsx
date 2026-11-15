@@ -141,3 +141,60 @@ function Tray({ grab, onAdd }) {
   );
 }
 
+function PlantSheet({ plant, spots, onClose, onChanged, onNew }) {
+  const { toast } = useApp();
+  const thirsty = plant.tasks?.find((t) => t.type === 'water' && isToday(t.next_due)), next = plant.tasks?.[0];
+  const put = async (name) => {
+    try { await api(`/plants/${plant.id}`, { method: 'PATCH', body: { spot: name } }); toast(name ? `${plant.nickname} moved to ${name}` : `${plant.nickname} has no spot now`); onChanged(); onClose(); }
+    catch (e) { toast(e.message, 'error'); }
+  };
+  const water = async (e) => {
+    celebrate(e.currentTarget, 'water');
+    try { await api(`/tasks/${thirsty.id}/complete`, { method: 'POST', body: {} }); toast(`${plant.nickname} has had a drink`); onChanged(); onClose(); } catch (err) { toast(err.message, 'error'); }
+  };
+  return (
+    <Sheet title={plant.nickname} onClose={onClose}>
+      <div className="stack-lg">
+        <div className="row" style={{ gap: 18 }}>
+          <div style={{ height: 130, flex: 'none' }}><PlantArt plant={plant} className="sheet-art" /></div>
+          <div className="stack" style={{ gap: 8, alignItems: 'flex-start' }}>
+            <StatusDot status={plant.status} />
+            {next && <span className="small">{next.label}: {dueText(next.next_due).toLowerCase()}</span>}
+            {thirsty && <button className="btn sm water" onClick={water}><Droplet /> Water it</button>}
+            <Link className="bold" to={`/plants/${plant.id}`}>Open {plant.nickname} <ArrowRight size={15} style={{ verticalAlign: '-2px' }} /></Link>
+          </div>
+        </div>
+        <div className="field"><span>{plant.spot ? 'Move it to' : 'Where does it live?'}</span>
+          <div className="chips" style={{ flexWrap: 'wrap' }}>
+            {spots.map((s) => <button key={s.id} className={cx('chip', s.name === plant.spot && 'on')} onClick={() => s.name !== plant.spot && put(s.name)}>{s.name}</button>)}
+            <button className="chip" onClick={onNew}><Plus size={16} /> New spot</button>
+          </div>
+        </div>
+      </div>
+    </Sheet>
+  );
+}
+
+export default function GardenMap() {
+  const { garden, theme, toast, bump, version } = useApp();
+  const { spots, setSpots } = useSpots();
+  const sky = useSky(garden);
+  const [decor, setDecor] = useState(null);
+  const [plants, setPlants] = useState(null);
+  const [open, setOpen] = useState(null); // { spot, fresh } | { plant } | { add: true }
+  const [picked, setPicked] = useState(null); // the decoration whose buttons are showing
+  const [big, setBig] = useState(false); // the map fills the window
+  const [, redraw] = useState(0);
+  const frame = useRef(null), world = useRef(null), heldNow = useRef(null), from = useRef(null);
+  const { view, area, apply, zoomBy, flyTo, reveal, toMap } = useMapView(frame, world, !!(spots && plants && decor), () => !!heldNow.current);
+  useEffect(() => { api(`/gardens/${garden.id}/plants`).then((d) => setPlants(d.plants)).catch(() => setPlants([])); }, [garden.id, version]);
+  useEffect(() => { setPicked(null); api(`/gardens/${garden.id}/decor`).then((d) => setDecor(d.decor)).catch(() => setDecor([])); }, [garden.id]);
+  const m = useMemo(() => mapOf(theme), [theme]);
+  useEffect(() => {
+    document.body.classList.toggle('map-big', big);
+    const esc = (e) => e.key === 'Escape' && !document.querySelector('.overlay') && setBig(false);
+    if (big) { window.scrollTo(0, 0); window.addEventListener('keydown', esc); }
+    return () => { document.body.classList.remove('map-big'); window.removeEventListener('keydown', esc); };
+  }, [big]);
+  useEffect(() => { if (picked) requestAnimationFrame(() => reveal(frame.current?.querySelector('.gm-tools'))); }, [picked, reveal]);
+
