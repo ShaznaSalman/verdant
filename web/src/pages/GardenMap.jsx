@@ -198,3 +198,69 @@ export default function GardenMap() {
   }, [big]);
   useEffect(() => { if (picked) requestAnimationFrame(() => reveal(frame.current?.querySelector('.gm-tools'))); }, [picked, reveal]);
 
+  // Shows a change at once, and puts it back if it couldn't be saved.
+  const change = async (type, it, body) => {
+    const set = type === 'spot' ? setSpots : setDecor, put = (v) => set((all) => all.map((s) => (s.id === it.id ? { ...s, ...v } : s)));
+    put(body);
+    try { await api(`/${type === 'spot' ? 'spots' : 'decor'}/${it.id}`, { method: 'PATCH', body }); }
+    catch (e) { put(Object.fromEntries(Object.keys(body).map((k) => [k, it[k]]))); toast(e.message, 'error'); }
+  };
+  const add = async ({ type, kind }, dropped) => {
+    let at = dropped;
+    if (!at) { // tapped, not dropped: near the middle of what's on screen, not on top of the last one
+      const b = frame.current.getBoundingClientRect(), n = spots.length + decor.length, c = toMap(b.left + b.width * (0.34 + ((n * 17) % 33) / 100), b.top + b.height * (0.5 + ((n * 23) % 34) / 100));
+      at = inMap(c); frame.current.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+    try {
+      if (type === 'spot') {
+        const { spot } = await api(`/gardens/${garden.id}/spots`, { method: 'POST', body: { name: SPOT_KINDS[kind].label, auto: true, kind, ...at } });
+        setSpots((all) => [...all, spot]); setOpen({ spot, fresh: true });
+      } else {
+        const { decor: d } = await api(`/gardens/${garden.id}/decor`, { method: 'POST', body: { kind, ...at } });
+        setDecor((all) => [...all, d]); setPicked(d.id); if (kind === 'cat') setOpen({ cat: d });
+      }
+    } catch (e) { toast(e.message, 'error'); }
+  };
+  const remove = async (d) => {
+    setPicked(null); setDecor((all) => all.filter((x) => x.id !== d.id));
+    try { await api(`/decor/${d.id}`, { method: 'DELETE' }); } catch (e) { setDecor((all) => [...all, d]); toast(e.message, 'error'); }
+  };
+
+  const unit = () => Number(getComputedStyle(frame.current).getPropertyValue('--u')) || 1;
+  const boxOf = ({ type, kind }) => { const u = unit() * view.current.z; return type === 'spot' ? [204 * u, 150 * u] : [DECOR[kind].w * u, (DECOR[kind].w * u * DECOR[kind].box[1]) / DECOR[kind].box[0]]; };
+  // How far the finger has gone, plus how far the map has slid underneath it.
+  const shifted = (it, d) => { const o = view.current, w = world.current; return inMap({ x: it.x + ((d.dx + from.current.x - o.x) / (w.offsetWidth * o.z)) * 100, y: it.y + ((d.dy + from.current.y - o.y) / (w.offsetHeight * o.z)) * 100 }); };
+  const [held, lift] = useGrab((item, d) => {
+    if (!item.fresh) return change(item.type, item.it, shifted(item.it, d));
+    const b = frame.current.getBoundingClientRect();
+    if (d.cx < b.left || d.cy < b.top || d.cx > b.right || d.cy > b.bottom) return toast('Drop it on the map to add it');
+    add(item, inMap(toMap(d.cx, d.cy + boxOf(item)[1] / 2)));
+  });
+  const grab = (e, item) => { from.current = { ...view.current }; lift(e, item); };
+  heldNow.current = held;
+  // Holding something against the edge of the map slides the map along.
+  useEffect(() => {
+    if (!held) return undefined;
+    const t = setInterval(() => {
+      const h = heldNow.current; if (!h || (!h.dx && !h.dy)) return;
+      const b = frame.current.getBoundingClientRect(), edge = 46, o = view.current;
+      if (h.cx < b.left - 5 || h.cx > b.right + 5 || h.cy < b.top - 5 || h.cy > b.bottom + 5) return;
+      const dx = h.cx < b.left + edge ? 9 : h.cx > b.right - edge ? -9 : 0, dy = h.cy < b.top + edge ? (h.item.fresh ? 0 : 9) : h.cy > b.bottom - edge ? -9 : 0;
+      if (dx || dy) { apply({ ...o, x: o.x + dx, y: o.y + dy }); redraw((n) => n + 1); }
+    }, 16);
+    return () => clearInterval(t);
+  }, [!!held]); // eslint-disable-line react-hooks/exhaustive-deps
+  const now = (type, it) => (held?.item.type === type && held.item.it?.id === it.id ? { ...it, ...shifted(held.item.it, held) } : it);
+  const keys = (type, it) => (e) => {
+    if (type === 'decor' && (e.key === 'Delete' || e.key === 'Backspace')) { e.preventDefault(); return remove(it); }
+    const s = STEP[e.key]; if (!s) return;
+    e.preventDefault(); change(type, it, inMap({ x: it.x + s[0], y: it.y + s[1] }));
+  };
+
+  if (!spots || !plants || !decor) return <div className="page"><div className="skeleton" style={{ height: 600 }} /></div>;
+  const names = new Set(spots.map((s) => s.name));
+  const loose = plants.filter((p) => !names.has(p.spot));
+  const thirsty = plants.filter((p) => p.tasks?.some((t) => t.type === 'water' && isToday(t.next_due))).length;
+  const tool = !held && decor.find((d) => d.id === picked);
+  const ghost = held?.item.fresh && boxOf(held.item);
+
