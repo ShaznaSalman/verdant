@@ -66,3 +66,59 @@ function AddToGarden({ item }) {
   );
 }
 
+export function IdentifyResult({ item, garden, children }) {
+  const { result: r, photos } = item;
+  if (!r.is_plant) {
+    return (
+      <div className="card pad-lg center stack">
+        
+        <h2>I couldn&rsquo;t spot a plant</h2>
+        <p className="muted">{r.photo_tip || 'Try a closer photo with the leaves in focus and good light.'}</p>
+      </div>
+    );
+  }
+  const conf = r.confidence ?? 0;
+  return (
+    <div className="stack-lg">
+      <div className="card pad-lg">
+        <div className="row" style={{ gap: 16, alignItems: 'flex-start' }}>
+          <img src={photoUrl(photos[0])} alt="" style={{ width: 104, height: 104, borderRadius: 20, objectFit: 'cover', flex: 'none' }} />
+          <div className="stack" style={{ gap: 4, minWidth: 0 }}>
+            <div className="row wrap" style={{ gap: 6 }}>
+              <span className="tag"><CatMark c={r.category} /> {CATEGORY_META[r.category]?.one}</span>
+              <span className={`tag ${r.difficulty === 'easy' ? '' : r.difficulty === 'hard' ? 'rose' : 'sun'}`}>{r.difficulty} to grow</span>
+            </div>
+            <h1 style={{ fontSize: '1.7rem' }}>{r.common_name}</h1>
+            <p className="muted" style={{ fontStyle: 'italic' }}>{r.scientific_name} · {r.family}</p>
+          </div>
+        </div>
+        <div className="stack" style={{ marginTop: 16, gap: 6 }}>
+          <div className="row between small"><b>{conf >= 0.85 ? 'Confident match' : conf >= 0.6 ? 'Likely match' : 'Best guess'}</b><span className="muted">{pct(conf)}</span></div>
+          <div className="confidence"><i style={{ width: pct(conf) }} /></div>
+          <p className="tiny muted">Checked with {r.sources?.join(' + ')}</p>
+        </div>
+        {r.about && <p style={{ marginTop: 14 }}>{r.about}</p>}
+        {r.reference_images?.length > 0 && (
+          <div style={{ marginTop: 14 }}>
+            <b className="small">Compare with reference photos</b>
+            <div className="ref-strip">{r.reference_images.map((u) => <a key={u} href={u} target="_blank" rel="noreferrer"><img src={u} alt={`${r.scientific_name} reference`} loading="lazy" /></a>)}</div>
+          </div>
+        )}
+        {r.fun_fact && <p className="small" style={{ marginTop: 10 }}><Sparkles size={14} style={{ verticalAlign: -2, color: 'var(--terra)' }} /> <b>Fun fact:</b> {r.fun_fact}</p>}
+      </div>
+
+      {children}
+
+      {r.alternatives?.length > 0 && conf < 0.9 && (
+        <div className="card">
+          <h3 style={{ marginBottom: 8 }}>Could also be…</h3>
+          {r.alternatives.map((a) => (
+            <div key={a.scientific_name} className="list-row" style={{ alignItems: 'flex-start' }}>
+              <span className="tag sun">{pct(a.confidence)}</span>
+              <div style={{ minWidth: 0 }}><b>{a.common_name}</b> <i className="muted small">{a.scientific_name}</i><p className="small muted">{a.how_to_tell_apart}</p>
+                {a.images?.length > 0 && <div className="ref-strip small-refs">{a.images.map((u) => <a key={u} href={u} target="_blank" rel="noreferrer"><img src={u} alt="" loading="lazy" /></a>)}</div>}</div>
+            </div>
+          ))}
+        </div>
+      )}
+
