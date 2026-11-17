@@ -170,3 +170,76 @@ export default function Identify() {
     if (hid) api(`/ai/history/${hid}`).then((d) => setItem(d.item)).catch(() => {});
   }, [params]);
 
+  const run = async () => {
+    setBusy(true);
+    setPreview(URL.createObjectURL(files[0]));
+    try {
+      const photos = await uploadPhotos(files);
+      const res = await api('/ai/identify', { method: 'POST', body: { photos, gardenId: garden.id, note } });
+      setItem(res);
+    } catch (e) { toast(e.message, 'error'); }
+    setBusy(false);
+  };
+  const [adding, setAdding] = useState(null);
+  const quickAdd = async (h) => {
+    setAdding(h.id);
+    try {
+      const plant = await plantIdentified(garden, h);
+      setHistory((list) => list.map((x) => (x.id === h.id ? { ...x, plant_id: plant.id } : x)));
+      toast(`${plant.nickname} is in your garden, reminders are set`); bump();
+    } catch (e) { toast(e.message, 'error'); }
+    setAdding(null);
+  };
+  const reset = () => { setItem(null); setFiles([]); setNote(''); };
+
+  return (
+    <div className="page">
+      <div className="page-head">
+        <div><h1>Identify a plant</h1><p className="sub">Name, care guide and ideal conditions, tuned to where you live.</p></div>
+        {item && <button className="btn ghost" onClick={reset}><RotateCcw /> New photo</button>}
+      </div>
+      {!item && !busy && free && !config.plantnet && !config.localModel && <SetupBanner />}
+      {!item && !busy && free && !config.plantnet && config.localModel?.status === 'loading' && <div className="banner" style={{ marginBottom: 12 }}><Lightbulb size={20} /><span className="small">The offline plant model is downloading ({config.localModel.progress}%). Identification works once it finishes.</span></div>}
+      {!item && !busy && free && (config.plantnet || config.localModel) && <p className="small muted">Identified by {config.plantnet ? 'Pl@ntNet (with Verdant’s offline model as backup)' : 'Verdant’s offline plant model'}, with care guides from Verdant&rsquo;s plant library and your local weather.</p>}
+      {busy ? <Thinking photo={preview} steps={free ? FREE_STEPS : STEPS} /> : item ? (
+        <>
+          <IdentifyResult key={item.id} item={item} garden={garden}><AddToGarden item={item} /></IdentifyResult>
+        </>
+      ) : (
+        <div className="duo">
+        <div className="card pad-lg stack-lg">
+          <PhotoPicker files={files} setFiles={setFiles} max={3} hint="Add up to 3 photos of the same plant: the whole plant, a leaf close-up, and a flower or fruit if it has one." />
+          {files.length > 0 && (
+            <>
+              <label className="field"><span>Anything else? <small>(optional)</small></span><input className="input" value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. found it in a shady corner, smells like lemon" /></label>
+              <button className="btn lg block" onClick={run}><ScanSearch /> Identify</button>
+            </>
+          )}
+        </div>
+        {history.length > 0 ? (
+        <div className="card">
+          <h3 style={{ marginBottom: 6 }}>Recent identifications</h3>
+          {history.slice(0, 8).map((h) => (
+            <div key={h.id} className="list-row">
+              <button className="id-row" onClick={() => setItem(h)}>
+                <img src={photoUrl(h.photos[0])} alt="" style={{ width: 52, height: 52, borderRadius: 12, objectFit: 'cover' }} />
+                <span className="spacer"><b>{h.result.common_name || 'Not recognised'}</b><br /><i className="small muted">{h.result.scientific_name}{h.result.scientific_name && ' · '}</i><span className="small muted">{ago(h.created_at)}</span></span>
+              </button>
+              {h.plant_id ? <Link className="btn ghost sm" to={`/plants/${h.plant_id}`}><Check /> In your garden</Link>
+                : h.result.is_plant && <button className="btn sm" disabled={!!adding} onClick={() => quickAdd(h)}>{adding === h.id ? <Spinner /> : <><Plus /> Add</>}</button>}
+            </div>
+          ))}
+        </div>
+      ) : (
+        <div className="tips">
+          <Corner left={{ left: -60, width: 330 }} right={{ right: -40, width: 260 }} />
+          <h3>For a sure match</h3>
+          <ul><li>Take it in daylight, close enough to fill the frame</li><li>Show both sides of a leaf if you can</li><li>Flowers and fruit tell the most</li></ul>
+          <div className="tips-row" aria-hidden>{['tomato', 'sunflower', 'monstera'].map((k) => <PlantArt key={k} kind={k} seed={k} />)}</div>
+        </div>
+      )}
+        </div>
+      )}
+    </div>
+  );
+}
