@@ -122,3 +122,51 @@ export function IdentifyResult({ item, garden, children }) {
         </div>
       )}
 
+      {r.notice && <div className="banner"><Lightbulb size={20} /><span className="small">{r.notice}</span></div>}
+      {r.photo_tip && <div className="banner"><Lightbulb size={20} /><span className="small">{r.photo_tip}</span></div>}
+
+      <div className="card pad-lg">
+        <div className="card-head"><h2>How to care for it</h2></div>
+        <CareGrid profile={r} garden={garden} />
+      </div>
+
+      {r.health_observation && <div className="card"><h3 className="row" style={{ marginBottom: 6 }}><HeartPulse size={18} /> In your photo</h3><p>{r.health_observation}</p></div>}
+      <GoodToKnow profile={r} />
+    </div>
+  );
+}
+
+const FREE_STEPS = ['Looking closely at leaves and flowers', 'Comparing similar species', 'Finding the care guide', 'Checking your local weather'];
+
+function SetupBanner() {
+  return (
+    <div className="card pad-lg stack tint-sun" style={{ border: 0, marginBottom: 16 }}>
+      <h3>One quick step to turn on plant ID</h3>
+      <p className="small">Identification uses Pl@ntNet, a free botanical database. Get a free key (500 photos a day, no card):</p>
+      <ol className="small" style={{ margin: 0, paddingLeft: 20 }}>
+        <li>Sign up at <a href="https://my.plantnet.org" target="_blank" rel="noreferrer">my.plantnet.org</a> and open <b>My API key</b>.</li>
+        <li>Paste it after <code>PLANTNET_API_KEY=</code> in the server&rsquo;s <code>.env</code> file.</li>
+        <li>Restart the server.</li>
+      </ol>
+    </div>
+  );
+}
+
+const STEPS = ['Looking closely at leaves and stems', 'Comparing similar species', 'Checking your local climate', 'Writing a care guide for you'];
+
+export default function Identify() {
+  const { garden, toast, config, bump } = useApp();
+  const free = !config.ai;
+  const [params] = useSearchParams();
+  const [files, setFiles] = useState([]);
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [preview, setPreview] = useState(null);
+  const [item, setItem] = useState(null);
+  const [history, setHistory] = useState([]);
+  useEffect(() => { api('/ai/history?kind=identify').then((d) => setHistory(d.items)).catch(() => {}); }, [item]);
+  useEffect(() => {
+    const hid = params.get('h');
+    if (hid) api(`/ai/history/${hid}`).then((d) => setItem(d.item)).catch(() => {});
+  }, [params]);
+
