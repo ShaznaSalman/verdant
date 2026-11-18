@@ -163,3 +163,61 @@ function HealthSheet({ plant, onClose, onDone }) {
   );
 }
 
+function TaskEditor({ plant, tasks, reload }) {
+  const { toast } = useApp();
+  const [adding, setAdding] = useState(false);
+  const [n, setN] = useState({ type: 'custom', label: '', interval_days: 7, in_days: 1 });
+  const update = async (t, body) => { await api(`/tasks/${t.id}`, { method: 'PATCH', body }).catch((e) => toast(e.message, 'error')); reload(); };
+  const remove = async (t) => { await api(`/tasks/${t.id}`, { method: 'DELETE' }); reload(); };
+  const add = async (e) => {
+    e.preventDefault();
+    await api(`/plants/${plant.id}/tasks`, { method: 'POST', body: { ...n, label: n.label || TASK_TYPES[n.type] } }).catch((err) => toast(err.message, 'error'));
+    setAdding(false); setN({ type: 'custom', label: '', interval_days: 7, in_days: 1 }); reload();
+  };
+  return (
+    <div className="stack">
+      {tasks.map((t) => {
+        return (
+          <div key={t.id} className="row" style={{ opacity: t.active ? 1 : 0.5, padding: '6px 0', borderBottom: '1px solid var(--line)' }}>
+            <TaskIcon type={t.type} />
+            <div className="spacer">
+              <b className="small">{t.label}</b>
+              <div className="tiny muted">{t.active ? `Next: ${dueText(t.next_due).toLowerCase()}` : 'Paused'}{t.last_done ? ` · last done ${ago(t.last_done)}` : ''}{t.type === 'water' && t.weather_aware ? ' · adjusts for rain & heat' : ''}</div>
+            </div>
+            <label className="row tiny muted" style={{ gap: 4 }}>every
+              <input className="input" type="number" min="1" max="365" defaultValue={t.interval_days} style={{ width: 64, padding: '6px 8px' }}
+                onBlur={(e) => Number(e.target.value) !== t.interval_days && update(t, { interval_days: Number(e.target.value) })} /> d
+            </label>
+            <button className="icon-btn" style={{ width: 34, height: 34 }} onClick={() => update(t, { active: !t.active })} aria-label={t.active ? 'Pause' : 'Resume'}>{t.active ? <Pause size={15} /> : <Play size={15} />}</button>
+            <button className="icon-btn" style={{ width: 34, height: 34 }} onClick={() => remove(t)} aria-label="Delete reminder"><Trash2 size={15} /></button>
+          </div>
+        );
+      })}
+      {adding ? (
+        <form className="card flat stack" style={{ padding: 14 }} onSubmit={add}>
+          <div className="grid-2" style={{ gap: 10 }}>
+            <select className="input" value={n.type} onChange={(e) => setN({ ...n, type: e.target.value })}>{Object.entries(TASK_TYPES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
+            <input className="input" value={n.label} onChange={(e) => setN({ ...n, label: e.target.value })} placeholder="Label (e.g. Spray neem oil)" />
+          </div>
+          <div className="row wrap small">
+            Starts in <input className="input" type="number" min="0" value={n.in_days} onChange={(e) => setN({ ...n, in_days: Number(e.target.value) })} style={{ width: 70 }} /> days, repeats every
+            <input className="input" type="number" min="1" value={n.interval_days} onChange={(e) => setN({ ...n, interval_days: Number(e.target.value) })} style={{ width: 70 }} /> days
+          </div>
+          <div className="row"><button className="btn sm">Add reminder</button><button type="button" className="btn ghost sm" onClick={() => setAdding(false)}>Cancel</button></div>
+        </form>
+      ) : <button className="btn ghost sm" style={{ alignSelf: 'flex-start' }} onClick={() => setAdding(true)}><Plus /> Add reminder</button>}
+    </div>
+  );
+}
+
+export default function PlantDetail() {
+  const { id } = useParams();
+  const { garden, toast, bump } = useApp();
+  const [data, setData] = useState(null);
+  const [forecast, setForecast] = useState(null);
+  const [sheet, setSheet] = useState(null);
+  const [tab, setTab] = useState('care');
+  const load = useCallback(() => api(`/plants/${id}`).then(setData).catch((e) => { toast(e.message, 'error'); setData(false); }), [id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { load(); }, [load]);
+  useEffect(() => { if (garden?.lat != null) api(`/gardens/${garden.id}/weather`).then((d) => setForecast(d.forecast)).catch(() => {}); }, [garden?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
