@@ -85,3 +85,81 @@ function JournalSheet({ plant, type, onClose, onSaved }) {
   );
 }
 
+const SYMPTOM_CHIPS = [
+  ['yellow_leaves', 'Yellow leaves'], ['yellow_lower', 'Lower leaves yellow'], ['brown_tips', 'Brown, crispy tips'], ['brown_spots', 'Brown or black spots'],
+  ['wilting', 'Wilting'], ['leaf_drop', 'Dropping leaves'], ['curling', 'Curling leaves'], ['pale_leggy', 'Pale or leggy'],
+  ['white_powder', 'White powder'], ['bugs', 'Bugs'], ['sticky', 'Sticky leaves'], ['holes', 'Holes in leaves'],
+  ['mushy_stem', 'Mushy stem base'], ['no_flowers', 'No flowers or fruit'], ['slow_growth', 'Not growing'],
+];
+
+function HealthSheet({ plant, onClose, onDone }) {
+  const { toast, config } = useApp();
+  const free = !config.ai;
+  const [symptoms, setSymptoms] = useState([]);
+  const [moisture, setMoisture] = useState(null);
+  const [files, setFiles] = useState([]);
+  const [busy, setBusy] = useState(false);
+  const [preview, setPreview] = useState(null);
+  const [res, setRes] = useState(null);
+  const run = async () => {
+    setBusy(true); setPreview(files[0] ? URL.createObjectURL(files[0]) : null);
+    try {
+      const photos = files.length ? await uploadPhotos(files) : [];
+      const r = await api(`/plants/${plant.id}/health-check`, { method: 'POST', body: { photos, ...(free ? { symptoms, moisture } : {}) } });
+      setRes(r.result); onDone();
+    } catch (e) { toast(e.message, 'error'); }
+    setBusy(false);
+  };
+  const color = { thriving: '#3f8a4c', okay: '#a6b934', stressed: '#f3ab2c', sick: '#d4502f' };
+  return (
+    <Sheet title={`Health check: ${plant.nickname}`} onClose={onClose} wide>
+      {busy ? <Thinking photo={preview} steps={['Looking at leaf colour and shape', 'Checking for pests and disease', 'Comparing with its journal', 'Preparing advice']} />
+        : res ? (
+          <div className="stack-lg">
+            <div className="score-gauge">
+              <Ring value={res.score} label="health" color={color[res.health]} />
+              <div className="stack" style={{ gap: 4 }}>
+                {res.urgent && <span className="tag rose">Needs care soon</span>}
+                <h2 style={{ textTransform: 'capitalize' }}>{res.health}</h2>
+                <p className="small">{res.summary}</p>
+              </div>
+            </div>
+            {res.observations?.length > 0 && <div><b className="small">What I noticed</b><ul className="small" style={{ margin: '6px 0 0', paddingLeft: 20 }}>{res.observations.map((o) => <li key={o}>{o}</li>)}</ul></div>}
+            {res.likely_causes?.length > 0 && <div className="stack"><b className="small">Likely causes</b>{res.likely_causes.map((c) => <div key={c.cause} className="card flat" style={{ padding: 12 }}><span className={`tag ${c.likelihood === 'high' ? 'rose' : c.likelihood === 'medium' ? 'sun' : ''}`}>{c.likelihood}</span> <b>{c.cause}</b><p className="small muted">{c.evidence}</p></div>)}</div>}
+            {res.actions?.length > 0 && <div className="stack"><b className="small">What to do</b>{res.actions.map((a) => <div key={a.action} className="row small" style={{ alignItems: 'flex-start' }}><span className="tag sky">{a.when.replace('_', ' ')}</span><span>{a.action}</span></div>)}</div>}
+            {res.growth_note && <div className="banner"><Flower2 size={20} /><span className="small">{res.growth_note}</span></div>}
+            <button className="btn block" onClick={onClose}>Done</button>
+          </div>
+        ) : (
+          <div className="stack-lg">
+            {free ? (
+              <>
+                <p className="muted small">Tick what you can see. I&rsquo;ll weigh it against {plant.nickname}&rsquo;s needs, its watering and feeding history and the weather.</p>
+                <div className="field">
+                  <span>What do you notice?</span>
+                  <div className="chips" style={{ flexWrap: 'wrap' }}>
+                    {SYMPTOM_CHIPS.map(([k, l]) => <button type="button" key={k} className={cx('chip', symptoms.includes(k) && 'on')} onClick={() => setSymptoms((s) => s.includes(k) ? s.filter((x) => x !== k) : [...s, k])}>{l}</button>)}
+                  </div>
+                </div>
+                <div className="field">
+                  <span>Push a finger 3 cm into the soil. It feels…</span>
+                  <div className="segmented">
+                    {[['dry', 'Dry'], ['moist', 'Moist'], ['soggy', 'Soggy']].map(([k, l]) => <button key={k} className={cx(moisture === k && 'on')} onClick={() => setMoisture(moisture === k ? null : k)}>{l}</button>)}
+                  </div>
+                </div>
+                <PhotoPicker files={files} setFiles={setFiles} max={3} hint="Optional: a photo is saved to its journal and gives a rough colour reading." />
+                <button className="btn lg block" onClick={run}><Stethoscope /> {symptoms.length || moisture ? 'Check health' : 'Looks fine: record a check'}</button>
+              </>
+            ) : (
+              <>
+                <p className="muted small">Take a clear photo of the leaves (both sides if you see spots) and Fern will check for pests, disease, and watering or light problems, using the plant&rsquo;s journal for context.</p>
+                <PhotoPicker files={files} setFiles={setFiles} max={3} />
+                <button className="btn lg block" disabled={!files.length} onClick={run}><Stethoscope /> Check health</button>
+              </>
+            )}
+          </div>
+        )}
+    </Sheet>
+  );
+}
+
