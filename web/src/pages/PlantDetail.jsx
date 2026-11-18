@@ -221,3 +221,80 @@ export default function PlantDetail() {
   useEffect(() => { load(); }, [load]);
   useEffect(() => { if (garden?.lat != null) api(`/gardens/${garden.id}/weather`).then((d) => setForecast(d.forecast)).catch(() => {}); }, [garden?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  if (data === false) return <Empty art="rosette" title="Plant not found" action={<Link to="/plants" className="btn">Back to plants</Link>} />;
+  if (!data) return <div className="page"><div className="skeleton" style={{ height: 260 }} /><div className="skeleton" style={{ height: 120 }} /></div>;
+  const { plant, tasks, logs, harvest } = data;
+  const edible = ['vegetable', 'fruit', 'herb'].includes(plant.category) || harvest?.harvests > 0;
+  const p = plant.profile || {};
+  const due = tasks.filter((t) => t.active && new Date(t.next_due) <= new Date(Date.now() + 12 * 3600000));
+
+  const quickLog = async (type, label, e) => {
+    if (type === 'harvest') { setSheet('harvest'); return; }
+    celebrate(e.currentTarget, type);
+    try { await api(`/plants/${plant.id}/logs`, { method: 'POST', body: { type } }); toast(`${label} · noted`); load(); bump(); }
+    catch (err) { toast(err.message, 'error'); }
+  };
+  const setStatus = async (status) => {
+    const { plant: np } = await api(`/plants/${plant.id}`, { method: 'PATCH', body: { status } });
+    setData({ ...data, plant: np }); bump();
+  };
+
+  return (
+    <div className="page">
+      <div className={`hero cat-${plant.category}`}>
+        <div className="hero-text">
+          <div className="row between">
+            <Link to="/plants" className="icon-btn" aria-label="Back to plants"><ArrowLeft /></Link>
+            <button className="icon-btn" onClick={() => setSheet('edit')} aria-label="Edit plant"><Pencil /></button>
+          </div>
+          <h1>{plant.nickname}</h1>
+          <div className="sci">{plant.common_name !== plant.nickname && plant.common_name}{plant.common_name !== plant.nickname && plant.common_name && plant.scientific_name && <br />}<i>{plant.scientific_name}</i></div>
+          <div className="hero-facts">
+            <StatusDot status={plant.status} />
+            <span>{CATEGORY_META[plant.category]?.one}</span>
+            {plant.spot && <Link to="/map">{plant.spot}</Link>}
+          </div>
+        </div>
+        <div className="hero-pic">
+          {plant.photo ? <img src={photoUrl(plant.photo)} alt={plant.nickname} /> : <><Clump f={mix('#2c7a74', '#f5bd92', 0.45)} /><Vine f="#4b8b3f" n={4} bloom="#f3ab2c" style={{ right: '4%', width: 110 }} /><PlantArt plant={plant} droop={['sick', 'needs_attention'].includes(plant.status) || due.some((t) => t.type === 'water')} /></>}
+        </div>
+        <div className="ledge" aria-hidden />
+      </div>
+
+      <div className="row wrap">
+        {QUICK.map(([t, label, I]) => <button key={t} className="chip" onClick={(e) => quickLog(t, label, e)}><I size={17} /> {label}</button>)}
+        <button className="chip" onClick={() => setSheet('journal')}><NotebookPen size={16} /> Note</button>
+        <button className="chip" onClick={() => setSheet('journal')}><Camera size={16} /> Photo</button>
+      </div>
+
+      {edible && (
+        <button className="card row tint-sun" style={{ cursor: 'pointer', textAlign: 'left', border: 0 }} onClick={() => setSheet('harvest')}>
+          <ShoppingBasket size={30} aria-hidden />
+          <span className="spacer">
+            <b>{harvest?.harvests ? fmtHarvest(harvest) : 'No harvests yet'}</b><br />
+            <span className="small">{harvest?.harvests ? `${harvest.harvests} harvest${harvest.harvests === 1 ? '' : 's'}, last ${ago(harvest.last)}` : 'Log what you pick to track your yield'}</span>
+          </span>
+          <span className="btn sm soft"><Plus /> Harvest</span>
+        </button>
+      )}
+
+      <div className="grid-2">
+        <button className="card row tint-rose" style={{ cursor: 'pointer', textAlign: 'left' }} onClick={() => setSheet('health')}>
+          <HeartPulse /><span className="spacer"><b>Health check</b><br /><span className="small">Photo a leaf and spot problems early</span></span>
+        </button>
+        <Link to={`/chat?plant=${plant.id}`} className="card row tint-sky" style={{ textDecoration: 'none', color: 'inherit' }}>
+          <MessageCircle /><span className="spacer"><b>Ask Fern about {plant.nickname}</b><br /><span className="small">She knows its history and your weather</span></span>
+        </Link>
+      </div>
+
+      {due.length > 0 && (
+        <div className="card pad-lg">
+          <div className="card-head"><h2>Due now</h2></div>
+          <div className="tasks">{due.map((t) => <TaskItem key={t.id} task={{ ...t, nickname: plant.nickname, photo: plant.photo, category: plant.category }} showPlant={false} onDone={() => { load(); bump(); }} />)}</div>
+        </div>
+      )}
+
+      <div className="segmented" style={{ alignSelf: 'flex-start' }}>
+        {[['care', 'Care guide'], ['schedule', 'Schedule'], ['journal', `Journal (${logs.length})`], ['about', 'About']].map(([k, l]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>)}
+      </div>
+
