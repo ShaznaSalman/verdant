@@ -298,3 +298,79 @@ export default function PlantDetail() {
         {[['care', 'Care guide'], ['schedule', 'Schedule'], ['journal', `Journal (${logs.length})`], ['about', 'About']].map(([k, l]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>)}
       </div>
 
+      {tab === 'care' && (
+        <div className="stack-lg page">
+          {p.care ? <CareGrid profile={p} garden={garden} forecast={forecast} indoor={plant.indoor} /> : <div className="card"><Empty art="basil" title="No care guide yet">Identify this plant with a photo to get a full care guide.</Empty></div>}
+          {p.care && <GoodToKnow profile={p} />}
+        </div>
+      )}
+
+      {tab === 'schedule' && (
+        <div className="card pad-lg page">
+          <div className="card-head"><h2>Reminders</h2></div>
+          <TaskEditor plant={plant} tasks={tasks} reload={load} />
+          {tasks.some((t) => t.adjusted_note) && <div className="banner" style={{ marginTop: 12 }}><CloudRain size={18} /><span className="small">{tasks.find((t) => t.adjusted_note).adjusted_note}</span></div>}
+          <hr className="divider" style={{ margin: '16px 0' }} />
+          <div className="field"><span>How is it doing?</span>
+            <div className="chips" style={{ flexWrap: 'wrap' }}>
+              {Object.entries(STATUS_META).map(([k, m]) => <button key={k} className={cx('chip', plant.status === k && 'on')} onClick={() => setStatus(k)}>{m.label}</button>)}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {tab === 'journal' && (
+        <div className="card pad-lg page">
+          <div className="card-head"><h2>Journal</h2><button className="btn sm soft" onClick={() => setSheet('journal')}><Plus /> Entry</button></div>
+          {logs.length ? (
+            <div className="timeline">
+              {logs.map((l) => {
+                const I = taskIconFor(l.type);
+                return (
+                  <div key={l.id} className="tl-item">
+                    <span className="tl-dot">{l.type === 'health' ? <HeartPulse /> : l.type === 'note' || l.type === 'photo' ? <NotebookPen /> : l.type === 'added' ? <CatMark c="other" /> : l.type === 'bloom' ? <Flower2 /> : <I />}</span>
+                    <div className="tl-body">
+                      <div className="row between"><b className="small">{label(l)}</b><span className="tiny muted">{ago(l.created_at)}</span></div>
+                      {l.note && <p className="small" style={{ color: 'var(--ink-2)' }}>{l.note}</p>}
+                      <span className="tiny muted">{l.user_name}</span>
+                      {l.photo && <img src={photoUrl(l.photo)} alt="" loading="lazy" />}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          ) : <Empty art="fern" title="No entries yet">Log care and add progress photos to watch it grow.</Empty>}
+        </div>
+      )}
+
+      {tab === 'about' && (
+        <div className="stack-lg page">
+          <div className="card pad-lg stack">
+            {p.about ? <p>{p.about}</p> : <p className="muted">No details yet.</p>}
+            {p.fun_fact && <p className="small"><b>Fun fact:</b> {p.fun_fact}</p>}
+            {p.origin && <p className="small"><b>Origin:</b> {p.origin}</p>}
+            <div className="row wrap">
+              {p.difficulty && <span className="tag">{p.difficulty} to grow</span>}
+              {p.growth?.lifecycle && <span className="tag sky">{p.growth.lifecycle}</span>}
+              {p.growth?.growth_rate && <span className="tag sun">{p.growth.growth_rate} growth</span>}
+              {p.growth?.mature_height_cm && <span className="tag terra">up to {p.growth.mature_height_cm} cm</span>}
+              {p.growth?.days_to_maturity && <span className="tag">harvest in ~{p.growth.days_to_maturity} days</span>}
+              {plant.planted_on && <span className="tag">planted {new Date(plant.planted_on).toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' })}</span>}
+            </div>
+          </div>
+          {p.toxicity && <div className="knows"><Safety toxicity={p.toxicity} /></div>}
+          {plant.notes && <div className="card"><h3 style={{ marginBottom: 6 }}>Notes</h3><p className="small" style={{ whiteSpace: 'pre-wrap' }}>{plant.notes}</p></div>}
+        </div>
+      )}
+
+      {sheet === 'edit' && <EditSheet plant={plant} onClose={() => setSheet(null)} onSaved={(np) => setData({ ...data, plant: np })} />}
+      {sheet === 'journal' && <JournalSheet plant={plant} type="note" onClose={() => setSheet(null)} onSaved={load} />}
+      {sheet === 'harvest' && <HarvestSheet plant={plant} onClose={() => setSheet(null)} onDone={load} />}
+      {sheet === 'health' && <HealthSheet plant={plant} onClose={() => setSheet(null)} onDone={() => { load(); bump(); }} />}
+    </div>
+  );
+}
+
+function label(l) {
+  return { water: 'Watered', fertilize: 'Fed', prune: 'Pruned', repot: 'Repotted', mist: 'Misted', rotate: 'Rotated', harvest: `Harvested${l.data?.amount ? ` · ${fmtAmount(l.data)}` : ''}`, pest_check: 'Checked for pests', note: 'Note', photo: 'Progress photo', health: `Health check${l.data?.health ? `: ${l.data.health}` : ''}`, added: 'Joined the garden', bloom: 'First bloom!', custom: 'Care' }[l.type] || l.type;
+}
