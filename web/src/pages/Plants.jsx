@@ -58,3 +58,57 @@ export default function Plants() {
     api(`/gardens/${garden.id}/plants`).then((d) => setPlants(d.plants)).catch(() => setPlants([]));
   }, [garden?.id, version]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const { waiting, add, adding: planting, dismiss } = useWaiting(garden, plants);
+
+  const counts = useMemo(() => {
+    const c = {};
+    for (const p of plants || []) c[p.category] = (c[p.category] || 0) + 1;
+    return c;
+  }, [plants]);
+  const shown = (plants || []).filter((p) => (cat === 'all' || p.category === cat) && (!q || `${p.nickname} ${p.common_name} ${p.scientific_name} ${p.spot}`.toLowerCase().includes(q.toLowerCase())));
+  const ghosts = waiting.filter((w) => (cat === 'all' || w.result.category === cat) && (!q || `${w.result.common_name} ${w.result.scientific_name}`.toLowerCase().includes(q.toLowerCase())));
+  const needs = (plants || []).filter((p) => ['needs_attention', 'sick'].includes(p.status)).length;
+
+  return (
+    <div className="page">
+      <div className="page-head">
+        <div>
+          <h1>My plants</h1>
+          <p className="sub">{plants ? `${plants.length} plant${plants.length === 1 ? '' : 's'} in ${garden?.name}` : 'Loading…'}{needs ? ` · ${needs} need${needs === 1 ? 's' : ''} attention` : ''}</p>
+        </div>
+        <div className="row">
+          <button className="btn ghost" onClick={() => setAdding(true)}><Plus /> Add</button>
+          <Link to="/identify" className="btn"><ScanSearch /> Identify</Link>
+        </div>
+      </div>
+
+      <div style={{ position: 'relative' }}>
+        <Search size={18} style={{ position: 'absolute', left: 14, top: 14, color: 'var(--muted)' }} />
+        <input className="input" style={{ paddingLeft: 42 }} placeholder="Search by name, species or spot" value={q} onChange={(e) => setQ(e.target.value)} />
+      </div>
+
+      <div className="chips" role="tablist" aria-label="Categories">
+        <button className={cx('chip', cat === 'all' && 'on')} onClick={() => setParams({})}>All <span className="count">{plants?.length || 0}</span></button>
+        {CATEGORIES.filter((c) => counts[c] || ['vegetable', 'fruit', 'herb', 'flower', 'houseplant'].includes(c)).map((c) => (
+          <button key={c} className={cx('chip', cat === c && 'on')} onClick={() => setParams({ c })}>
+            <CatMark c={c} /> {CATEGORY_META[c].label} <span className="count">{counts[c] || 0}</span>
+          </button>
+        ))}
+      </div>
+
+      {plants === null ? (
+        <div className="plant-grid">{[0, 1, 2, 3].map((i) => <div key={i} className="skeleton" style={{ aspectRatio: '3/4' }} />)}</div>
+      ) : shown.length || ghosts.length ? (
+        <div className="plant-grid">{ghosts.map((w) => <WaitingCard key={w.id} item={w} busy={planting === w.id} onAdd={() => add(w)} onDismiss={() => dismiss(w)} />)}{shown.map((p, i) => <PlantCard key={p.id} plant={p} i={i} />)}</div>
+      ) : (
+        <div className="card">
+          <Empty art={<PlantArt plant={{ category: cat === 'all' ? 'houseplant' : cat }} />} title={plants.length ? 'Nothing here yet' : 'Your garden is waiting'}
+            action={<Link to="/identify" className="btn"><ScanSearch /> Identify a plant</Link>}>
+            {plants.length ? `No ${cat === 'all' ? 'plants match' : CATEGORY_META[cat].label.toLowerCase() + ' yet'}. Add one with a photo or by name.` : 'Take a photo of any plant and Verdant will name it, tell you about it and set up reminders.'}
+          </Empty>
+        </div>
+      )}
+      {adding && <AddPlantSheet onClose={() => setAdding(false)} />}
+    </div>
+  );
+}
