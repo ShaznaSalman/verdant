@@ -76,3 +76,91 @@ export default function Welcome({ first }) {
 
   const wrap = (body) => first ? <div className="auth-wrap"><div className="auth-card page" style={{ maxWidth: 520 }}>{body}</div></div> : <div className="page" style={{ maxWidth: 560 }}>{body}</div>;
 
+  if (!mode) {
+    return wrap(
+      <div className="stack-lg">
+        <div className="stack center">
+          <div className="auth-art" aria-hidden><PlantArt kind="sprout" /></div>
+          <h1>{first ? `Welcome, ${user.name.split(' ')[0]}!` : 'Add a garden'}</h1>
+          <p className="muted">A garden is a shared space for your plants: a backyard, a balcony, the plants on your desk.</p>
+        </div>
+        <button className="card pad-lg row" style={{ cursor: 'pointer', textAlign: 'left', gap: 16 }} onClick={() => setMode('create')}>
+          <span className="am-ico tint-green" style={{ width: 52, height: 52, borderRadius: 16, display: 'grid', placeItems: 'center' }}><Sprout /></span>
+          <span className="spacer"><strong>Start a new garden</strong><br /><span className="small muted">Set the location and soil so care tips fit your climate.</span></span>
+          <ArrowRight />
+        </button>
+        <button className="card pad-lg row" style={{ cursor: 'pointer', textAlign: 'left', gap: 16 }} onClick={() => setMode('join')}>
+          <span className="am-ico tint-sky" style={{ width: 52, height: 52, borderRadius: 16, display: 'grid', placeItems: 'center' }}><Users /></span>
+          <span className="spacer"><strong>Join someone&rsquo;s garden</strong><br /><span className="small muted">Enter the invite code they shared with you.</span></span>
+          <ArrowRight />
+        </button>
+      </div>,
+    );
+  }
+
+  if (mode === 'join') {
+    return wrap(
+      <form className="stack-lg" onSubmit={join}>
+        <button type="button" className="btn ghost sm" style={{ alignSelf: 'flex-start' }} onClick={() => setMode(null)}><ArrowLeft /> Back</button>
+        <h1>Join a garden</h1>
+        <label className="field"><span>Invite code</span>
+          <input className="input code-box" value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder="ABC1234" maxLength={10} autoFocus />
+        </label>
+        <button className="btn lg block" disabled={busy || code.length < 4}>{busy ? <Spinner /> : 'Join garden'}</button>
+      </form>,
+    );
+  }
+
+  const steps = [
+    {
+      title: 'Name your garden',
+      body: (
+        <div className="stack-lg">
+          <label className="field"><span>Garden name</span><input className="input" value={g.name} onChange={(e) => patch({ name: e.target.value })} autoFocus /></label>
+          <div className="field"><span>Where do your plants live?</span>
+            <div className="grid-2" style={{ gap: 10 }}>
+              {SETTINGS.map((s) => (
+                <button type="button" key={s.id} className={cx('chip', g.setting === s.id && 'on')} style={{ justifyContent: 'flex-start', padding: '12px 14px' }} onClick={() => patch({ setting: s.id })}>
+                  {s.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      ),
+      ok: g.name.trim().length > 0,
+    },
+    {
+      title: 'Where is it?',
+      body: (
+        <div className="stack">
+          <p className="muted small">Used for the local weather forecast, frost and heat warnings, and advice that suits your climate. Only the rough location is stored.</p>
+          <LocationPicker value={g} onChange={(loc) => patch({ ...loc, soil_type: '', soil: null })} />
+        </div>
+      ),
+      ok: true,
+      skip: g.lat == null,
+    },
+    {
+      title: 'What soil do you grow in?',
+      body: <SoilPicker location={g} value={g} onChange={patch} />,
+      ok: true,
+    },
+  ];
+  const s = steps[step];
+  return wrap(
+    <div className="stack-lg">
+      <div className="row between">
+        <button className="btn ghost sm" onClick={() => (step ? setStep(step - 1) : setMode(null))}><ArrowLeft /> Back</button>
+        <span className="small muted bold">Step {step + 1} of {steps.length}</span>
+      </div>
+      <h1>{s.title}</h1>
+      {s.body}
+      <div className="row">
+        {step < steps.length - 1
+          ? <button className="btn lg block" disabled={!s.ok} onClick={() => setStep(step + 1)}>{s.skip ? 'Skip for now' : 'Continue'} <ArrowRight /></button>
+          : <button className="btn lg block" disabled={busy} onClick={create}>{busy ? <Spinner /> : <>Create garden <Sprout /></>}</button>}
+      </div>
+    </div>,
+  );
+}
