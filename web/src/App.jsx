@@ -145,3 +145,51 @@ function Layout({ children }) {
   );
 }
 
+export default function App() {
+  return <><GouacheDefs /><Routed /></>;
+}
+
+function Routed() {
+  const { user, gardens } = useApp();
+  const loc = useLocation();
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    // Remember an invite link opened while signed out.
+    const m = loc.pathname.match(/^\/join\/([A-Za-z0-9]+)/);
+    if (m && !user) sessionStorage.setItem('verdant.join', m[1]);
+  }, [loc.pathname, user]);
+  useEffect(() => {
+    const code = sessionStorage.getItem('verdant.join');
+    if (user && code && !loc.pathname.startsWith('/join')) { sessionStorage.removeItem('verdant.join'); navigate(`/join/${code}`); }
+  }, [user]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (user === undefined) return <div className="auth-wrap"><div className="auth-art"><PlantArt kind="sprout" /></div></div>;
+  if (!user) return <><Auth /><Toasts /></>;
+  if (gardens === null) return <div className="auth-wrap"><div className="auth-art"><PlantArt kind="sprout" /></div></div>;
+  if (!gardens.length && !loc.pathname.startsWith('/join')) return <><Welcome first /><Toasts /></>;
+
+  return (
+    <Layout>
+      <Routes>
+        <Route path="/" element={<Home />} />
+        <Route path="/plants" element={<Plants />} />
+        <Route path="/plants/:id" element={<PlantDetail />} />
+        <Route path="/identify" element={<Identify />} />
+        <Route path="/spot" element={<SpotCheck />} />
+        <Route path="/chat" element={<Chat />} />
+        <Route path="/chat/:threadId" element={<Chat />} />
+        <Route path="/garden" element={<Garden />} />
+        <Route path="/map" element={<GardenMap />} />
+        <Route path="/progress" element={<Progress />} />
+        <Route path="/seeds" element={<Seeds />} />
+        <Route path="/calendar" element={<Calendar />} />
+        <Route path="/settings" element={<Settings />} />
+        <Route path="/inbox" element={<Inbox />} />
+        <Route path="/welcome" element={<Welcome />} />
+        <Route path="/join/:code" element={<Join />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+    </Layout>
+  );
+}
