@@ -62,3 +62,86 @@ const MORE = [
   { to: '/settings', label: 'Settings', icon: SettingsIcon },
 ];
 
+// The strip across the top of every page: guest notice on the left, notifications on the right.
+function HeaderBar({ onLooks }) {
+  const { user, garden } = useApp();
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <div className={`banner guest-bar ${user?.guest ? '' : 'plain'}`}>
+        {user?.guest ? (
+          <>
+            <UserRound size={20} />
+            <span className="small">You&rsquo;re trying Verdant as a guest. Guest gardens are deleted after 7 days.</span>
+            <button className="btn sm" onClick={() => setOpen(true)}>Save it</button>
+          </>
+        ) : <span className="small">{garden?.name}</span>}
+        <button className="bell-pill theme-pill" onClick={onLooks}><Palette /> Theme</button>
+        <BellButton label />
+      </div>
+      {open && <UpgradeSheet onClose={() => setOpen(false)} />}
+    </>
+  );
+}
+
+function Layout({ children }) {
+  const { theme } = useApp();
+  const [menu, setMenu] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const [looks, setLooks] = useState(false);
+  const loc = useLocation();
+  useEffect(() => setMenu(false), [loc.pathname]);
+  const actions = (
+    <>
+      <Link to="/identify"><span className="am-ico"><ScanSearch /></span><span>Identify a plant<small>Snap a photo, get its name and care</small></span></Link>
+      <Link to="/spot"><span className="am-ico"><MapPinned /></span><span>Check a spot<small>Is this place right for it?</small></span></Link>
+      <button onClick={() => { setMenu(false); setAdding(true); }}><span className="am-ico"><PencilLine /></span><span>Add by name<small>Already know what it is</small></span></button>
+      <div className="am-grid">
+        {MORE.map(({ to, label, icon: I }) => <NavLink key={to} to={to} className={({ isActive }) => (isActive ? 'active' : '')} onClick={() => setMenu(false)}><I size={24} />{label}</NavLink>)}
+        <button onClick={() => { setMenu(false); setLooks(true); }}><Palette size={24} />Theme</button>
+      </div>
+    </>
+  );
+  return (
+    <div className="app">
+      <aside className="sidebar">
+        <SideScene />
+        <div className="side-top"><Link to="/" className="brand">Verdant</Link></div>
+        {NAV.map(({ to, label, icon: I, end }) => <NavLink key={to} to={to} end={end} className={({ isActive }) => `side-link ${isActive ? 'active' : ''}`}>{label}</NavLink>)}
+        {MORE.map(({ to, label }) => <NavLink key={to} to={to} className={({ isActive }) => `side-link ${isActive ? 'active' : ''}`}>{label}</NavLink>)}
+        <div className="side-actions">
+          <Link to="/identify" className="btn"><ScanSearch /> Identify a plant</Link>
+          <Link to="/spot" className="btn soft"><MapPinned /> Check a spot</Link>
+          <button className="btn ghost" onClick={() => setAdding(true)}><Plus /> Add by name</button>
+        </div>
+        <div className="side-jungle" aria-hidden><Corner left={{ left: -70, width: 290 }} right={{ left: 96, width: 200 }} /></div>
+        <div className="side-foot row between">
+          <GardenSwitcher />
+        </div>
+      </aside>
+      <main className="main">
+        <div className="topbar mobile-only">
+          <Link to="/" className="brand">Verdant</Link>
+          <div className="row"><GardenSwitcher /><button className="icon-btn" onClick={() => setLooks(true)} title="Theme" aria-label="Theme"><Palette /></button><BellButton /></div>
+        </div>
+        <HeaderBar onLooks={() => setLooks(true)} />
+        <Drift kind={themeOf(theme).drift} page />
+        <PageVines />
+        {children}
+        <JungleFoot night={loc.pathname === '/progress'} />
+      </main>
+      <nav className="bottom-nav" aria-label="Main">
+        {NAV.slice(0, 2).map(({ to, label, icon: I, end }) => <NavLink key={to} to={to} end={end} className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}><I /> {label}</NavLink>)}
+        <button className={`fab ${menu ? 'open' : ''}`} onClick={() => setMenu((m) => !m)} aria-label="Menu: add a plant, and every other page" aria-expanded={menu}><Plus size={28} /></button>
+        {NAV.slice(2).map(({ to, label, icon: I }) => <NavLink key={to} to={to} className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}><I /> {label}</NavLink>)}
+      </nav>
+      <FernBuddy />
+      {menu && <div className="overlay" style={{ zIndex: 41 }} onClick={() => setMenu(false)} />}
+      {menu && <div className="action-menu">{actions}<div className="am-jungle" aria-hidden><Corner left={{ left: -60, width: 210 }} right={{ right: -44, width: 180 }} /></div></div>}
+      {looks && <Sheet title="Pick a theme" onClose={() => setLooks(false)} wide><ThemePicker /></Sheet>}
+      {adding && <AddPlantSheet onClose={() => setAdding(false)} />}
+      <Toasts />
+    </div>
+  );
+}
+
