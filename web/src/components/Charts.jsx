@@ -82,3 +82,57 @@ export function ColumnChart({ data, color = 'var(--viz-1)', height = 170, format
   );
 }
 
+/** One line over time with a crosshair. points: [{ key, label, short, value|null }] */
+export function LineChart({ points, color = 'var(--viz-1)', height = 170, yMax: fixedMax, format = (v) => `${v}`, ariaLabel }) {
+  const [ref, width] = useWidth();
+  const [hover, setHover] = useState(null);
+  const left = 34, bottom = 22, top = 14, right = 10;
+  const plotW = Math.max(0, width - left - right), plotH = height - bottom - top;
+  const vals = points.filter((p) => p.value != null);
+  const { top: yMax, ticks } = fixedMax ? { top: fixedMax, ticks: [0, fixedMax / 2, fixedMax] } : niceScale(Math.max(...vals.map((p) => p.value), 0));
+  const x = (i) => left + (points.length > 1 ? (i / (points.length - 1)) * plotW : plotW / 2);
+  const y = (v) => top + plotH - (v / yMax) * plotH;
+  const idx = points.map((p, i) => (p.value != null ? i : null)).filter((i) => i != null);
+  const path = idx.map((i, k) => `${k ? 'L' : 'M'}${x(i)},${y(points[i].value)}`).join(' ');
+  const area = idx.length > 1 ? `${path} L${x(idx.at(-1))},${y(0)} L${x(idx[0])},${y(0)} Z` : '';
+  const last = idx.at(-1);
+  const every = Math.ceil(points.length / Math.max(1, Math.floor(plotW / 54)));
+  const onMove = (e) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const rel = (e.clientX - rect.left - left) / (plotW || 1);
+    const i = Math.round(rel * (points.length - 1));
+    const near = idx.reduce((b, j) => (Math.abs(j - i) < Math.abs(b - i) ? j : b), idx[0]);
+    if (near != null) setHover(near);
+  };
+  const h = hover != null ? points[hover] : null;
+  return (
+    <div className="viz" ref={ref} onPointerLeave={() => setHover(null)}>
+      {width > 0 && (
+        <svg width={width} height={height} role="img" aria-label={ariaLabel} onPointerMove={onMove} tabIndex={0}
+          onKeyDown={(e) => {
+            if (!idx.length) return;
+            const k = idx.indexOf(hover ?? last);
+            if (e.key === 'ArrowLeft') setHover(idx[Math.max(0, k - 1)]);
+            if (e.key === 'ArrowRight') setHover(idx[Math.min(idx.length - 1, k + 1)]);
+          }}
+          onFocus={() => setHover(last)} onBlur={() => setHover(null)}>
+          {ticks.map((t) => (
+            <g key={t}>
+              <line x1={left} x2={width - right} y1={y(t)} y2={y(t)} className={t === 0 ? 'viz-base' : 'viz-grid'} />
+              <text x={left - 6} y={y(t) + 4} textAnchor="end" className="viz-tick">{format(t)}</text>
+            </g>
+          ))}
+          {points.map((p, i) => showTick(i, points.length, every) && <text key={p.key} x={x(i)} y={height - 6} textAnchor="middle" className="viz-tick">{p.short}</text>)}
+          {area && <path d={area} fill={color} opacity="0.1" />}
+          {path && <path d={path} fill="none" stroke={color} strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />}
+          {h && <line x1={x(hover)} x2={x(hover)} y1={top} y2={y(0)} className="viz-cross" />}
+          {last != null && <circle cx={x(last)} cy={y(points[last].value)} r="4" fill={color} className="viz-dot" />}
+          {h && <circle cx={x(hover)} cy={y(h.value)} r="4" fill={color} className="viz-dot" />}
+          {last != null && <text x={Math.min(x(last), width - right - 4)} y={y(points[last].value) - 9} textAnchor="end" className="viz-val">{format(points[last].value)}</text>}
+        </svg>
+      )}
+      <Tooltip tip={h ? { x: x(hover), y: y(h.value) - 10, value: format(h.value), label: h.label } : null} />
+    </div>
+  );
+}
+
