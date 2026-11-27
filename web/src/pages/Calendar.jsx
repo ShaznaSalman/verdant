@@ -73,3 +73,48 @@ function CropSheet({ crop, month, onClose }) {
   );
 }
 
+export default function Calendar() {
+  const { garden } = useApp();
+  const [data, setData] = useState(null);
+  const [error, setError] = useState(null);
+  const [cat, setCat] = useState('all');
+  const [allNow, setAllNow] = useState(false);
+  const [onlyHere, setOnlyHere] = useState(true);
+  const [open, setOpen] = useState(null);
+  useEffect(() => {
+    setData(null); setError(null);
+    if (garden.lat == null) return;
+    api(`/gardens/${garden.id}/calendar`).then(setData).catch((e) => setError(e.message));
+  }, [garden.id, garden.lat]);
+
+  if (garden.lat == null) {
+    return <div className="page"><Empty art="tree" title="Where is your garden?" action={<Link to="/garden" className="btn">Set the location</Link>}>The sowing calendar uses your local climate, so it needs your garden’s location.</Empty></div>;
+  }
+  if (error) return <div className="page"><Empty art="leafy" title="Couldn’t load the calendar">{error}</Empty></div>;
+  if (!data) return <div className="page"><div className="skeleton" style={{ height: 140 }} /><div className="skeleton" style={{ height: 320 }} /></div>;
+
+  const m = data.month, next = (m + 1) % 12;
+  const crops = data.crops.filter((c) => (cat === 'all' || c.category === cat) && (!onlyHere || c.suitable));
+  const sowNow = data.crops.filter((c) => c.months[m].sow === 'good');
+  const trays = data.crops.filter((c) => c.months[m].indoors);
+  const nextUp = data.crops.filter((c) => c.months[next].sow === 'good' && !c.months[m].sow);
+  const clim = data.climate;
+
+  return (
+    <div className="page">
+      <div className="page-head">
+        <div><h1>Sowing calendar</h1><p className="sub">When to sow and plant in {data.place?.split(',')[0] || 'your garden'}, worked out from the last 3 years of weather there.</p></div>
+      </div>
+
+      <div>
+        <div className="card-head"><h2>This month: {FULL[m]}</h2></div>
+        {sowNow.length ? (
+          <div className="sow-rack wrap">
+            {(allNow ? sowNow : sowNow.slice(0, 13)).map((c) => <button key={c.key} className={`mini-packet cat-${c.category}`} onClick={() => setOpen(c)}><PlantArt plant={c} sway={false} />{c.name}</button>)}
+            {sowNow.length > 13 && <button className="mini-packet more" onClick={() => setAllNow(!allNow)}>{allNow ? 'Show fewer' : `+${sowNow.length - 13} more`}</button>}
+          </div>
+        ) : <p className="small">Not many crops like this month’s weather. Look at what’s coming up next month.</p>}
+        {trays.length > 0 && <p className="small" style={{ marginTop: 12 }}><b>Start in trays indoors:</b> {list(trays.map((c) => c.name))}</p>}
+        {nextUp.length > 0 && <p className="small" style={{ marginTop: 8 }}><b>Coming up in {FULL[next]}:</b> {list(nextUp.map((c) => c.name))}</p>}
+      </div>
+
