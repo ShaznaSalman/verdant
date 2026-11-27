@@ -136,3 +136,63 @@ export function LineChart({ points, color = 'var(--viz-1)', height = 170, yMax: 
   );
 }
 
+/** Tiny trend line for a list row (no axes). */
+export function Sparkline({ values, color = 'var(--viz-1)', width = 72, height = 24, max = 100 }) {
+  if (!values.length) return null;
+  const x = (i) => (values.length > 1 ? 4 + (i / (values.length - 1)) * (width - 8) : width / 2);
+  const y = (v) => 4 + (height - 8) * (1 - v / max);
+  return (
+    <svg width={width} height={height} aria-hidden>
+      {values.length > 1 && <polyline points={values.map((v, i) => `${x(i)},${y(v)}`).join(' ')} fill="none" stroke={color} strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />}
+      <circle cx={x(values.length - 1)} cy={y(values.at(-1))} r="3.5" fill={color} className="viz-dot" />
+    </svg>
+  );
+}
+
+/** Calendar heatmap: one cell per day, weeks as columns. days: [{ date, value, label }] */
+export function Heatmap({ days, format = (v) => `${v}`, ariaLabel }) {
+  const [tip, setTip] = useState(null);
+  const max = Math.max(1, ...days.map((d) => d.value));
+  const level = (v) => (v <= 0 ? 0 : Math.min(4, Math.ceil((v / max) * 4)));
+  // Pad so the first column starts on Monday.
+  const firstDow = (new Date(`${days[0]?.date}T12:00:00Z`).getUTCDay() + 6) % 7;
+  const cells = [...Array(firstDow).fill(null), ...days];
+  const weeks = [];
+  for (let i = 0; i < cells.length; i += 7) weeks.push(cells.slice(i, i + 7));
+  const size = days.length > 120 ? 11 : days.length > 40 ? 14 : 18;
+  return (
+    <div className="viz heat-wrap" onPointerLeave={() => setTip(null)}>
+      <div className="heat" role="img" aria-label={ariaLabel} style={{ '--cell': `${size}px` }}>
+        {weeks.map((w, wi) => (
+          <div key={wi} className="heat-col">
+            {w.map((d, di) => (d ? (
+              <span key={d.date} className={`heat-cell l${level(d.value)}`} tabIndex={0}
+                aria-label={`${d.label}: ${format(d.value)}`}
+                onPointerMove={(e) => { const r = e.currentTarget; setTip({ x: r.offsetLeft + size / 2, y: r.offsetTop - 6, value: format(d.value), label: d.label }); }}
+                onFocus={(e) => { const r = e.currentTarget; setTip({ x: r.offsetLeft + size / 2, y: r.offsetTop - 6, value: format(d.value), label: d.label }); }}
+                onBlur={() => setTip(null)} />
+            ) : <span key={`pad${di}`} className="heat-cell pad" />))}
+          </div>
+        ))}
+        <Tooltip tip={tip} />
+      </div>
+      <div className="heat-legend tiny muted" aria-hidden>Less {[0, 1, 2, 3, 4].map((l) => <span key={l} className={`heat-cell l${l}`} />)} More</div>
+    </div>
+  );
+}
+
+/** A name, a bar and a figure per row, bars aligned. rows: [{ key, label, value, display, icon? }] */
+export function MeterList({ rows, color = 'var(--viz-1)' }) {
+  const max = Math.max(1, ...rows.map((r) => r.value));
+  return (
+    <div className="meters">
+      {rows.map((r) => (
+        <div key={r.key} className="meter-row">
+          <span className="meter-label">{r.icon && <span aria-hidden>{r.icon} </span>}{r.label}</span>
+          <span className="meter-track"><span className="meter-fill" style={{ width: `${(r.value / max) * 100}%`, background: color }} /></span>
+          <span className="meter-val">{r.display ?? r.value}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
