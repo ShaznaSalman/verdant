@@ -118,3 +118,60 @@ export default function Calendar() {
         {nextUp.length > 0 && <p className="small" style={{ marginTop: 8 }}><b>Coming up in {FULL[next]}:</b> {list(nextUp.map((c) => c.name))}</p>}
       </div>
 
+      <div className="card pad-lg">
+        <div className="card-head"><h2>Your year</h2></div>
+        <div className="row wrap between" style={{ gap: 10, marginBottom: 12 }}>
+          <div className="chips" style={{ flexWrap: 'wrap' }}>{CATS.map(([k, l]) => <button key={k} className={cx('chip', cat === k && 'on')} onClick={() => setCat(k)}>{l}</button>)}</div>
+          <label className="row small" style={{ gap: 6, cursor: 'pointer' }}><input type="checkbox" checked={onlyHere} onChange={(e) => setOnlyHere(e.target.checked)} /> Only what grows here</label>
+        </div>
+        <div className="cal-legend small" aria-hidden>
+          <span><i className="cal-key sow" /> Best time</span>
+          <span><i className="cal-key ok" /> Possible</span>
+          <span><i className="cal-key trays" /> Start in trays</span>
+          <span><i className="cal-key harvest" /> Harvest</span>
+        </div>
+        <p className="small muted cal-hint">Swipe sideways to see every month.</p>
+        <div className="cal-scroll" ref={(el) => {
+          // On a narrow screen, start the year view at the current month.
+          if (el && !el.dataset.placed) { el.dataset.placed = '1'; const th = el.querySelector('thead th.now'), name = el.querySelector('thead th.cal-name'); if (th && name && el.scrollWidth > el.clientWidth) el.scrollLeft = th.offsetLeft - name.offsetWidth - 8; }
+        }}>
+          <table className="cal">
+            <thead><tr><th scope="col" className="cal-name">Crop</th>{MONTHS.map((mo, i) => <th key={mo} scope="col" className={cx(i === m && 'now')}>{mo}</th>)}</tr></thead>
+            <tbody>
+              {crops.map((c) => (
+                <tr key={c.key} onClick={() => setOpen(c)} className={cx(!c.suitable && 'unsuitable')}>
+                  <th scope="row" className="cal-name"><button className="cal-crop" onClick={(e) => { e.stopPropagation(); setOpen(c); }}><CatMark c={c.category} /> {c.name}</button></th>
+                  {c.months.map((mo, i) => (
+                    <td key={i} className={cx(i === m && 'now')} title={cellText(c, i)} aria-label={cellText(c, i)}>
+                      <span className={cx('cal-sow', mo.sow === 'good' && 'sow', mo.sow === 'ok' && 'ok', !mo.sow && mo.indoors && 'trays')} />
+                      {mo.harvest && <span className="cal-harvest" />}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        {!crops.length && <p className="small muted">No crops in this group grow well here.</p>}
+      </div>
+
+      <div className="card pad-lg">
+        <div className="card-head"><h2>Your climate</h2><span className="small muted">monthly averages, last 3 years</span></div>
+        <div className="climate-grid">
+          {clim.map((c) => (
+            <div key={c.month} className={cx('climate-cell', c.month - 1 === m && 'now')}>
+              <span className="tiny muted">{MONTHS[c.month - 1]}</span>
+              <b className="small">{Math.round(c.tmax)}°</b>
+              <span className="tiny muted">{Math.round(c.tmin)}°</span>
+            </div>
+          ))}
+        </div>
+        <p className="tiny muted" style={{ margin: '6px 0 14px' }}>Average daytime high (bold) and night-time low, °C.</p>
+        <h3 className="small" style={{ marginBottom: 4 }}>Rainfall per month</h3>
+        <ColumnChart data={clim.map((c) => ({ key: c.month, label: FULL[c.month - 1], short: MONTHS[c.month - 1], value: c.rain }))} color="var(--viz-3)" height={150} format={(v) => `${v} mm`} ariaLabel="Average rainfall per month" />
+      </div>
+
+      {open && <CropSheet crop={open} month={m} onClose={() => setOpen(null)} />}
+    </div>
+  );
+}
