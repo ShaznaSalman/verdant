@@ -62,3 +62,57 @@ export default function Chat({ embedded, onClose, plantId }) {
     if (asked) log.scrollTo({ top: asked.offsetTop - log.offsetTop - 4 });
   }, [messages]);
 
+  const send = async (msg = text) => {
+    if (busy || (!msg.trim() && !files.length)) return;
+    setBusy(true);
+    let photos = [];
+    try { if (files.length) photos = await uploadPhotos(files); } catch (e) { toast(e.message, 'error'); setBusy(false); return; }
+    const localPhotos = files.map((f) => URL.createObjectURL(f));
+    setText(''); setFiles([]);
+    setMessages((m) => [...m, { role: 'user', text: msg, localPhotos }, { role: 'assistant', text: '', tools: [], pending: true }]);
+    const patchLast = (fn) => setMessages((m) => { const c = [...m]; c[c.length - 1] = fn({ ...c[c.length - 1] }); return c; });
+    const ctrl = new AbortController();
+    abortRef.current = ctrl;
+    try {
+      await streamChat({ threadId: activeThread.current, gardenId: garden.id, text: msg, photos }, (ev) => {
+        if (ev.type === 'thread' && !activeThread.current) { activeThread.current = ev.threadId; navigate(`/chat/${ev.threadId}`, { replace: true }); }
+        else if (ev.type === 'text') patchLast((l) => ({ ...l, text: l.text + ev.text }));
+        else if (ev.type === 'tool') patchLast((l) => ({ ...l, tools: [...(l.tools || []), ev.label] }));
+        else if (ev.type === 'changed') bump();
+        else if (ev.type === 'error') patchLast((l) => ({ ...l, error: ev.error }));
+      }, ctrl.signal);
+    } catch (e) {
+      if (e.name !== 'AbortError') patchLast((l) => ({ ...l, error: e.message }));
+    }
+    patchLast((l) => ({ ...l, pending: false }));
+    setBusy(false);
+    loadThreads();
+  };
+  const stop = () => abortRef.current?.abort();
+  const removeThread = async (tid) => {
+    await api(`/chat/threads/${tid}`, { method: 'DELETE' });
+    if (tid === threadId) navigate('/chat');
+    loadThreads();
+  };
+
+  const suggestions = !embedded ? SUGGESTIONS
+    : plantName ? [`How is ${plantName} doing?`, `When should I water ${plantName}?`, SUGGESTIONS[1]] : SUGGESTIONS.slice(0, 3);
+
+  const threadList = (
+    <div className="card" style={{ padding: 8 }}>
+      <button className="btn soft block sm" onClick={() => { setShowThreads(false); navigate('/chat'); }}><Plus /> New chat</button>
+      <div className="stack" style={{ gap: 2, marginTop: 8, maxHeight: 360, overflowY: 'auto' }}>
+        {threads.map((t) => (
+          <div key={t.id} className="row" style={{ padding: '8px 10px', borderRadius: 12, background: t.id === threadId ? 'var(--g100)' : 'transparent' }}>
+            <button style={{ border: 0, background: 'none', textAlign: 'left', cursor: 'pointer', flex: 1, minWidth: 0 }} onClick={() => { setShowThreads(false); navigate(`/chat/${t.id}`); }}>
+              <div className="small bold" style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{t.title}</div>
+              <div className="tiny muted">{ago(t.updated_at)}</div>
+            </button>
+            <button className="icon-btn" style={{ width: 30, height: 30, border: 0 }} onClick={() => removeThread(t.id)} aria-label="Delete chat"><Trash2 size={14} /></button>
+          </div>
+        ))}
+        {!threads.length && <p className="tiny muted center" style={{ padding: 10 }}>Your chats will appear here.</p>}
+      </div>
+    </div>
+  );
+
