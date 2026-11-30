@@ -116,3 +116,69 @@ export default function Chat({ embedded, onClose, plantId }) {
     </div>
   );
 
+  const chat = (
+    <div className="chat">
+      <div className="row between">
+        <div className="row">
+          <Fern size={44} />
+          <div><h2 style={{ fontSize: '1.15rem' }}>Fern</h2><span className="tiny muted">{embedded ? 'Garden helper' : `Garden helper · knows ${garden.name}`}</span></div>
+        </div>
+        <div className="row" style={{ position: 'relative', gap: 6 }}>
+          {embedded ? (
+            <>
+              <button className="icon-btn" onClick={() => setShowThreads((s) => !s)} aria-label="Past chats"><History /></button>
+              <Link className="icon-btn" to={threadId ? `/chat/${threadId}` : '/chat'} aria-label="Open full page"><Maximize2 /></Link>
+              <button className="icon-btn" onClick={onClose} aria-label="Close"><X /></button>
+            </>
+          ) : <button className="btn ghost sm" onClick={() => setShowThreads((s) => !s)}><History /> Chats</button>}
+          {showThreads && <div style={{ position: 'absolute', right: 0, top: 44, zIndex: 30, width: 290, boxShadow: 'var(--shadow)', borderRadius: 22 }}>{threadList}</div>}
+        </div>
+      </div>
+
+      <div className="chat-log" ref={logRef}>
+        {!messages.length && (
+          <div className="empty" style={{ margin: 'auto' }}>
+            <Fern size={embedded ? 72 : 132} wave />
+            <h2>Hi, I&rsquo;m Fern</h2>
+            <p>{embedded ? 'I can see your garden and the forecast. Ask me anything, or tell me what you did and I’ll log it.' : 'Ask me anything about plants. I can see your garden, its care schedule and the forecast, and I can log care or set reminders for you.'}</p>
+            {!embedded && !config.ai && <p className="tiny muted">Built-in mode: I answer from your garden&rsquo;s data and Verdant&rsquo;s plant library. Send a photo to identify a plant.</p>}
+            <div className="suggestions" style={{ marginTop: 8 }}>{suggestions.map((s) => <button key={s} onClick={() => send(s)}>{s}</button>)}</div>
+          </div>
+        )}
+        {messages.map((m, i) => m.role === 'user' ? (
+          <div key={i} className="msg user">
+            {(m.photos?.length > 0 || m.localPhotos?.length > 0) && <div className="msg-photos">{(m.localPhotos || m.photos.map(photoUrl)).map((u) => <img key={u} src={u} alt="" />)}</div>}
+            {m.text && <div className="bubble">{m.text}</div>}
+          </div>
+        ) : (
+          <div key={i} className="msg bot">
+            <Fern size={embedded ? 34 : 44} />
+            <div className="stack" style={{ gap: 6, minWidth: 0 }}>
+              {m.tools?.length > 0 && <div className="row wrap" style={{ gap: 6 }}>{[...new Set(m.tools)].map((t) => <span key={t} className="tool-pill"><Wrench /> {t}</span>)}</div>}
+              {(m.text || m.pending) && <div className="bubble">{m.text ? <Markdown text={m.text} /> : <span className="typing"><i /><i /><i /></span>}</div>}
+              {m.error && <div className="bubble" style={{ background: 'var(--rose-100)', borderColor: 'transparent' }}>{m.error}</div>}
+            </div>
+          </div>
+        ))}
+      </div>
+
+      <div className="stack" style={{ gap: 8 }}>
+        {files.length > 0 && (
+          <div className="previews">{files.map((f, i) => (
+            <div key={i} className="preview" style={{ width: 64, height: 64 }}><img src={URL.createObjectURL(f)} alt="" /><button onClick={() => setFiles(files.filter((_, j) => j !== i))} aria-label="Remove"><X /></button></div>
+          ))}</div>
+        )}
+        <form className="composer" onSubmit={(e) => { e.preventDefault(); send(); }}>
+          <input ref={fileRef} type="file" accept="image/*" multiple hidden onChange={(e) => { setFiles([...files, ...e.target.files].slice(0, 3)); e.target.value = ''; }} />
+          <button type="button" className="icon-btn" style={{ border: 0 }} onClick={() => fileRef.current.click()} aria-label="Attach photo"><ImagePlus /></button>
+          <textarea rows={1} value={text} placeholder="Ask about your plants…" onChange={(e) => setText(e.target.value)}
+            onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } }} />
+          {busy ? <button type="button" className="btn" onClick={stop} aria-label="Stop"><Square size={16} /></button>
+            : <button className="btn" disabled={!text.trim() && !files.length} aria-label="Send"><SendHorizontal /></button>}
+        </form>
+      </div>
+    </div>
+  );
+  if (embedded) return chat;
+  return <div className="chat-page fern-jungle" data-theme="dark"><Backdrop day={false} />{chat}</div>;
+}
