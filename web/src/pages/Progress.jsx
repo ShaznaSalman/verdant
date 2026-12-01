@@ -118,3 +118,66 @@ export default function Progress() {
           </div>
         </div>
 
+        <div className="card pad-lg">
+          <div className="card-head"><h2>Harvest</h2><span className="small muted">{h.harvests ? fmtHarvest(h) : 'nothing yet'}</span></div>
+          {h.harvests ? (
+            <div className="stack-lg">
+              {h.grams > 0 && <ColumnChart data={harvestBy} color="var(--viz-2)" format={(v) => kg(v)} ariaLabel="Harvest weight over time" />}
+              <MeterList color="var(--viz-2)" rows={data.harvestByPlant.map((p) => ({ key: p.id, label: p.nickname, icon: <CatMark c={p.category} />, value: p.grams || p.items + p.bunches, display: fmtHarvest(p) }))} />
+            </div>
+          ) : <p className="small muted">Tap <b>Harvested</b> on a plant (or tell Fern “I picked 300 g of tomatoes”) to start tracking what your garden gives you.</p>}
+        </div>
+
+        <div className="card pad-lg">
+          <div className="card-head"><h2>Garden health</h2><span className="small muted">share of plants doing well</span></div>
+          {healthDays > 1
+            ? <LineChart points={healthPts} yMax={100} format={(v) => `${v}%`} ariaLabel="Share of plants doing well, per day" />
+            : <p className="small muted">Verdant records your garden’s health every day. The trend appears here after a couple of days.</p>}
+          <div className="stack" style={{ marginTop: 14, gap: 0 }}>
+            {data.plantHealth.map((p) => (
+              <Link key={p.id} to={`/plants/${p.id}`} className="list-row" style={{ textDecoration: 'none', color: 'inherit' }}>
+                <PlantArt plant={p} sway={false} droop={['sick', 'needs_attention'].includes(p.status)} />
+                <span className="spacer"><b>{p.nickname}</b><br /><StatusDot status={p.status} /></span>
+                {p.checks.length > 0
+                  ? <span className="row" style={{ gap: 8 }}><Sparkline values={p.checks.map((c) => c.score)} /><span className="small"><b>{p.checks.at(-1).score}</b><span className="muted">/100</span></span></span>
+                  : <span className="tiny muted">no checks yet</span>}
+              </Link>
+            ))}
+          </div>
+        </div>
+
+        {data.milestones.length > 0 && (
+          <div className="card">
+            <div className="card-head"><h3>Milestones</h3></div>
+            {data.milestones.map((m) => (
+              <div key={m.title + m.date} className="list-row">{/harvest/i.test(m.title) ? <TaskIcon type="harvest" /> : /plant/i.test(m.title) ? <CatMark c="other" /> : <Award size={19} aria-hidden />}<span className="spacer"><b>{m.title}</b></span><span className="tiny muted">{dayShort(m.date)}</span></div>
+            ))}
+          </div>
+        )}
+
+        <details className="card">
+          <summary className="bold small" style={{ cursor: 'pointer' }}>View the numbers as a table</summary>
+          <div style={{ overflowX: 'auto', marginTop: 10 }}>
+            <table className="data-table">
+              <thead><tr><th>Day</th><th>Care actions</th><th>Harvest</th><th>Health</th><th>Plants</th></tr></thead>
+              <tbody>
+                {[...data.daily].reverse().map((d) => (
+                  <tr key={d.date}>
+                    <td>{dayLabel(d.date)}</td><td>{d.care}</td>
+                    <td>{d.harvests ? [d.grams && kg(d.grams), d.items && `${d.items} pcs`, d.bunches && `${d.bunches} bunches`].filter(Boolean).join(', ') || d.harvests : ''}</td>
+                    <td>{d.health != null ? `${d.health}%` : ''}</td><td>{d.plants}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </details>
+
+        <div className="grid-2">
+          <Link to="/calendar" className="card row tint-green" style={{ textDecoration: 'none', color: 'inherit', border: 0 }}><CalendarDays /><span className="spacer"><b>Sowing calendar</b><br /><span className="small">What to sow and plant this month</span></span></Link>
+          <Link to="/chat" className="card row tint-sky" style={{ textDecoration: 'none', color: 'inherit', border: 0 }}><TrendingUp /><span className="spacer"><b>Ask Fern</b><br /><span className="small">“How much have I harvested?”</span></span></Link>
+        </div>
+      </div>
+    </Jungle>
+  );
+}
