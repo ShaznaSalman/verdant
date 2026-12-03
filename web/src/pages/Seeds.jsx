@@ -144,3 +144,71 @@ function SowForm({ seed, g, name, today, onClose, onDone }) {
   );
 }
 
+function PlantOut({ sowing, g, onClose, onDone }) {
+  const { garden, toast, bump } = useApp();
+  const [f, setF] = useState({ name: sowing.name, spot: '' });
+  const [busy, setBusy] = useState(false);
+  const save = async (e) => {
+    e.preventDefault(); setBusy(true);
+    try {
+      const { plant } = await api(`/gardens/${garden.id}/plants`, { method: 'POST', body: { nickname: f.name, common_name: g && matchGuide([g], sowing.name)?.id !== g.id ? sowing.name : g && !sowing.name.toLowerCase().includes(short(g.name).toLowerCase()) ? short(g.name) : sowing.name, category: sowing.category, autoProfile: true, spot: f.spot, planted_on: sowing.sown_on, notes: `Grown from seed, sown ${niceDate(sowing.sown_on)}` } });
+      await api(`/sowings/${sowing.id}`, { method: 'PATCH', body: { step: 'planted', plant_id: plant.id } });
+      toast(`${plant.nickname} joined your garden`); bump(); onDone();
+    } catch (err) { toast(err.message, 'error'); setBusy(false); }
+  };
+  return (
+    <Sheet title="Plant them in the garden" onClose={onClose}>
+      <form className="stack" onSubmit={save}>
+        <p>They’ll become a plant of their own, with a care plan and a place on your map.</p>
+        <label className="field"><span>What will you call it?</span><input className="input" required maxLength={60} value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></label>
+        <SpotField value={f.spot} onChange={(spot) => setF({ ...f, spot })} />
+        <button className="btn lg block" disabled={busy}>{busy ? <Spinner /> : <><Check /> Plant them</>}</button>
+      </form>
+    </Sheet>
+  );
+}
+
+function SeedlingCard({ s, g, today, act, onPlant, onRemove }) {
+  const st = STEP[s.step.id], due = s.step.due <= today;
+  const stage = s.done.hardened ? 4 : s.done.thinned ? 3 : s.done.sprouted ? 2 : 1;
+  const age = Math.round((Date.parse(today) - Date.parse(s.sown_on)) / 86400000);
+  return (
+    <article className={cx('card seedling', due && 'due')}>
+      <div className="seedling-art"><SeedTray stage={stage} ground={s.place === 'ground'} /></div>
+      <div className="seedling-body">
+        <h3>{s.name}</h3>
+        <p className="small muted">{age === 0 ? 'Sown today' : `Day ${age}`}{s.count ? `, ${s.count} seed${s.count === 1 ? '' : 's'}` : ''}, {s.place === 'ground' ? 'in the ground' : 'in a tray'}</p>
+        <ol className="seed-track" aria-label={`Step ${stage} of ${s.place === 'ground' ? 3 : 4}`}>{(s.place === 'ground' ? [1, 2, 3] : [1, 2, 3, 4]).map((n) => <li key={n} className={cx(stage >= n && 'on')} />)}</ol>
+        <p><b>{st.title}</b> <span className="muted">{stepWhen(s.step, today)}</span></p>
+        <p className="small">{s.step.id === 'late' && g?.warm ? `They usually take ${s.step.from}–${s.step.to} days. Check that they’re damp and at ${g.warm[0]}–${g.warm[1]}°C, then give them a few more days or sow again.` : st.how}</p>
+        <div className="row wrap seedling-acts">
+          {s.step.id === 'plant' ? <button className="btn sm" onClick={onPlant}><MapPin /> Plant in my garden</button> : <button className="btn sm" onClick={() => act(s, st.step)}><Check /> {st.done}</button>}
+          {s.step.id === 'late' && <button className="btn sm ghost" onClick={() => act(s, 'failed')}>Nothing came up</button>}
+          {stage > 1 && <button className="icon-btn" onClick={() => act(s, 'undo')} title="Undo the last step" aria-label="Undo the last step"><Undo2 /></button>}
+          <button className="icon-btn" onClick={onRemove} title="Remove" aria-label={`Remove ${s.name}`}><Trash2 /></button>
+        </div>
+      </div>
+    </article>
+  );
+}
+
+export default function Seeds() {
+  const { garden, toast, version } = useApp();
+  const navigate = useNavigate();
+  const [params, setParams] = useSearchParams();
+  const tab = TABS.some(([k]) => k === params.get('tab')) ? params.get('tab') : 'box';
+  const [guide, setGuide] = useState(null);
+  const [data, setData] = useState(null);
+  const [error, setError] = useState(null);
+  const [open, setOpen] = useState(null); // { kind: 'pack'|'guide'|'add'|'edit'|'sow'|'out', … }
+  const [cat, setCat] = useState('all');
+  const [q, setQ] = useState('');
+  const [nowOnly, setNowOnly] = useState(false);
+  const load = useCallback(() => {
+    if (garden) api(`/gardens/${garden.id}/seeds`).then((d) => { setData(d); setError(null); }).catch((e) => setError(e.message));
+  }, [garden?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setData(null); }, [garden?.id]);
+  useEffect(load, [load, version]);
+  useEffect(() => { loadGuide().then(setGuide).catch((e) => setError(e.message)); }, []);
+  const byId = useMemo(() => Object.fromEntries((guide || []).map((g) => [g.id, g])), [guide]);
+
