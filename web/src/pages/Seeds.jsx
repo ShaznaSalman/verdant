@@ -66,3 +66,81 @@ function Stepper({ value, set, label }) {
   );
 }
 
+/** Add or edit a packet. Any plant works: ones the guide doesn't know take the details from the packet. */
+function SeedForm({ seed, guide, start, onClose, onSaved }) {
+  const { garden, toast } = useApp();
+  const [f, setF] = useState(() => ({ name: seed?.name || start || '', variety: seed?.variety || '', count: seed?.count ?? '', expires: seed?.expires || '', notes: seed?.notes || '', category: seed?.category || '', depth: seed?.details?.depth ?? '', space: seed?.details?.space ?? '', sprout: seed?.details?.sprout ?? '' }));
+  const [busy, setBusy] = useState(false);
+  const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
+  const match = matchGuide(guide, f.name), own = f.name.trim().length > 1 && !match;
+  const save = async (e) => {
+    e.preventDefault(); setBusy(true);
+    try {
+      const body = { name: f.name, variety: f.variety, count: f.count, expires: f.expires, notes: f.notes, guide: match?.id ?? null, details: own ? { depth: f.depth, space: f.space, sprout: f.sprout } : null, category: own ? f.category || 'other' : match?.category };
+      const { seed: saved } = await api(seed ? `/seeds/${seed.id}` : `/gardens/${garden.id}/seeds`, { method: seed ? 'PATCH' : 'POST', body });
+      toast(seed ? 'Saved' : `${saved.name} is in your seed box`); onSaved(saved); onClose();
+    } catch (err) { toast(err.message, 'error'); setBusy(false); }
+  };
+  return (
+    <Sheet title={seed ? 'Edit packet' : 'Add seeds'} onClose={onClose}>
+      <form className="stack" onSubmit={save}>
+        <label className="field"><span>What are they?</span><input className="input" required maxLength={60} value={f.name} onChange={set('name')} list="seed-names" placeholder="e.g. Tomato, Cosmos, Karawila" autoFocus={!seed} /></label>
+        <datalist id="seed-names">{guide.filter((g) => g.way !== 'other').map((g) => <option key={g.id} value={short(g.name)} />)}</datalist>
+        {match && match.way !== 'other' && <p className="small"><Check size={16} style={{ verticalAlign: -3 }} /> In the guide, so I’ll fill in how to sow {short(match.name).toLowerCase()}.</p>}
+        {match?.way === 'other' && <div className="banner"><span className="small"><b>{short(match.name)}</b> is easier another way. {match.alt}</span></div>}
+        {own && (
+          <fieldset className="seed-own stack">
+            <p className="small">This one isn’t in the guide yet. Copy what the packet says, or leave it blank.</p>
+            <div className="seed-three">
+              <label className="field"><span>Depth (cm)</span><input className="input" type="number" min="0" max="50" step="0.5" value={f.depth} onChange={set('depth')} /></label>
+              <label className="field"><span>Apart (cm)</span><input className="input" type="number" min="1" max="2000" value={f.space} onChange={set('space')} /></label>
+              <label className="field"><span>Sprouts in (days)</span><input className="input" type="number" min="1" max="365" value={f.sprout} onChange={set('sprout')} /></label>
+            </div>
+            <div className="field"><span>Kind</span><div className="chips" style={{ flexWrap: 'wrap' }}>{CATEGORIES.map((c) => <button type="button" key={c} className={cx('chip', f.category === c && 'on')} aria-pressed={f.category === c} onClick={() => setF({ ...f, category: c })}><CatMark c={c} /> {CATEGORY_META[c].one}</button>)}</div></div>
+          </fieldset>
+        )}
+        <label className="field"><span>Variety <small>(optional)</small></span><input className="input" maxLength={60} value={f.variety} onChange={set('variety')} placeholder="e.g. Cherry, Thilina" /></label>
+        <div className="seed-two">
+          <label className="field"><span>How many <small>(a guess is fine)</small></span><input className="input" type="number" inputMode="numeric" min="0" max="100000" value={f.count} onChange={set('count')} /></label>
+          <label className="field"><span>Use by <small>(optional)</small></span><input className="input" type="date" value={f.expires} onChange={set('expires')} /></label>
+        </div>
+        <label className="field"><span>Notes <small>(optional)</small></span><input className="input" maxLength={500} value={f.notes} onChange={set('notes')} placeholder="e.g. from Amma’s garden" /></label>
+        <button className="btn lg block" disabled={busy}>{busy ? <Spinner /> : seed ? 'Save' : 'Put them in my seed box'}</button>
+      </form>
+    </Sheet>
+  );
+}
+
+function SowForm({ seed, g, name, today, onClose, onDone }) {
+  const { garden, toast } = useApp();
+  const left = seed?.count || null;
+  const [count, setCount] = useState(left ? Math.min(6, left) : 6);
+  const [place, setPlace] = useState(g?.way === 'direct' ? 'ground' : 'tray');
+  const [day, setDay] = useState(today);
+  const [busy, setBusy] = useState(false);
+  const save = async (e) => {
+    e.preventDefault(); setBusy(true);
+    try {
+      const { sowing } = await api(`/gardens/${garden.id}/sowings`, { method: 'POST', body: { seed_id: seed?.id, guide: g?.id, name, count, place, sown_on: day } });
+      toast(sowing.step.id === 'late' ? `${sowing.name} added` : `${sowing.name} sown. Look for sprouts from ${niceDate(sowing.step.due)}`); onDone();
+    } catch (err) { toast(err.message, 'error'); setBusy(false); }
+  };
+  return (
+    <Sheet title={`Sow ${name.toLowerCase()}`} onClose={onClose}>
+      <form className="stack-lg" onSubmit={save}>
+        <div className="field"><span>How many seeds?{left ? <small> ({left} left)</small> : null}</span><Stepper value={count} set={setCount} label="How many seeds" /></div>
+        <div className="field"><span>Where?</span>
+          <div className="picks">
+            {[['tray', 'Tray or small pots', 'Move them out later'], ['ground', 'Where they’ll grow', 'A bed or big pot']].map(([k, l, s]) => (
+              <button type="button" key={k} className={cx('pick', place === k && 'on')} aria-pressed={place === k} onClick={() => setPlace(k)}><span className="seed-pick-art"><SeedTray stage={2} ground={k === 'ground'} /></span><b>{l}</b><small>{s}</small></button>
+            ))}
+          </div>
+          {g?.way === 'direct' && place === 'tray' && <small>{short(g.name)} doesn’t like being moved, so use paper pots you can plant whole.</small>}
+        </div>
+        <label className="field"><span>When?</span><input className="input" type="date" required max={today} value={day} onChange={(e) => setDay(e.target.value)} /></label>
+        <button className="btn lg block" disabled={busy}>{busy ? <Spinner /> : <><Sprout /> I sowed these</>}</button>
+      </form>
+    </Sheet>
+  );
+}
+
