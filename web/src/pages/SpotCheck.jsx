@@ -75,3 +75,67 @@ function SpotResult({ item }) {
         </div>
       </div>
 
+      <div className="card pad-lg">
+        <h3 style={{ marginBottom: 12 }}>How to plant it</h3>
+        <ol className="steps small">{r.planting_steps?.map((s) => <li key={s}><span style={{ paddingTop: 3 }}>{s}</span></li>)}</ol>
+        <div className="banner" style={{ marginTop: 16 }}><CalendarDays size={20} /><span className="small"><b>Best time to plant:</b> {r.best_time_to_plant}</span></div>
+      </div>
+    </div>
+  );
+}
+
+/** The spot this check was saved as, with its name ready to change. */
+function SavedSpot({ spot, onSaved }) {
+  const { toast } = useApp();
+  const [name, setName] = useState(null);
+  const [busy, setBusy] = useState(false);
+  if (!spot) return null;
+  const value = name ?? spot.name;
+  const save = async (e) => {
+    e.preventDefault(); setBusy(true);
+    try { await api(`/spots/${spot.id}`, { method: 'PATCH', body: { name: value } }); await onSaved(); setName(null); toast(`Saved as ${value.trim()}`); } catch (err) { toast(err.message, 'error'); }
+    setBusy(false);
+  };
+  return (
+    <form className="card saved-spot" onSubmit={save}>
+      <PlaceArt kind={spot.kind} />
+      <label className="field spacer"><span>Saved to your spots as</span><input className="input" value={value} onChange={(e) => setName(e.target.value)} maxLength={60} required /></label>
+      {value !== spot.name ? <button className="btn" disabled={busy}>{busy ? <Spinner /> : <><Check /> Save name</>}</button> : <Link className="btn ghost" to="/map"><MapPinned /> See it on the map</Link>}
+    </form>
+  );
+}
+
+function Choice({ label, value, onChange, options, hint }) {
+  return (
+    <div className="field">
+      <span>{label}</span>
+      <div className="chips" style={{ flexWrap: 'wrap' }}>
+        {options.map(([v, l]) => <button type="button" key={v} className={cx('chip', value === v && 'on')} onClick={() => onChange(value === v ? null : v)}>{l}</button>)}
+      </div>
+      {hint && <small className="muted">{hint}</small>}
+    </div>
+  );
+}
+
+export default function SpotCheck() {
+  const { garden, toast, config } = useApp();
+  const [files, setFiles] = useState([]);
+  const [plants, setPlants] = useState([]);
+  const [target, setTarget] = useState({ mode: 'unsure', plantId: '', intended: '' });
+  const [note, setNote] = useState('');
+  const [answers, setAnswers] = useState({ sun: null, surface: garden.setting === 'balcony' ? 'pot' : 'ground', drainage: null });
+  const free = !config.ai;
+  const [busy, setBusy] = useState(false);
+  const [preview, setPreview] = useState(null);
+  const [item, setItem] = useState(null);
+  const { spots, load } = useSpots();
+  const [editing, setEditing] = useState(null);
+  const [params, go] = useSearchParams();
+  const check = params.get('check');
+  useEffect(() => { api(`/gardens/${garden.id}/plants`).then((d) => setPlants(d.plants)).catch(() => {}); }, [garden.id]);
+  // A check lives in the address, so a saved spot can link straight to it.
+  useEffect(() => {
+    if (!check) { setItem(null); return; }
+    if (item?.id !== check) api(`/ai/history/${check}`).then((d) => setItem(d.item)).catch((e) => { toast(e.message, 'error'); go({}); });
+  }, [check]); // eslint-disable-line react-hooks/exhaustive-deps
+
