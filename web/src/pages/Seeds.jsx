@@ -273,3 +273,71 @@ export default function Seeds() {
         </>
       ) : <Empty art={<SeedTray stage={1} />} title="Your seed box is empty" action={<button className="btn" onClick={() => setOpen({ kind: 'add' })}><Plus /> Add seeds</button>}>Add the packets you have, or seeds you saved yourself. Any plant works.</Empty>)}
 
+      {tab === 'seedlings' && (
+        <>
+          {sowings.length ? <div className="seedlings">{[...sowings].sort((a, b) => a.step.due.localeCompare(b.step.due)).map((s) => <SeedlingCard key={s.id} s={s} g={byId[s.guide]} today={today} act={act} onPlant={() => setOpen({ kind: 'out', s })} onRemove={() => remove(`/sowings/${s.id}`, `Remove ${s.name} from your seedlings?`)} />)}</div>
+            : <Empty art={<SeedTray stage={2} />} title="Nothing sown yet" action={<button className="btn" onClick={() => go(seeds.length ? 'box' : 'guide')}>{seeds.length ? 'Pick a packet' : 'Pick something to grow'}</button>}>When you sow something, I’ll remind you to look for sprouts, thin them and plant them out.</Empty>}
+          {past.length > 0 && (
+            <div className="card pad-lg"><h2 style={{ marginBottom: 6 }}>Finished</h2>
+              {past.map((s) => (
+                <div key={s.id} className="list-row"><span className="spacer"><b>{s.name}</b> <span className="muted small">sown {niceDate(s.sown_on)}</span></span>
+                  {s.status === 'failed' ? <span className="small muted">Didn’t come up</span> : s.plant_id ? <button className="btn sm ghost" onClick={() => navigate(`/plants/${s.plant_id}`)}>See plant</button> : <span className="small muted">Planted out</span>}
+                  {s.status === 'failed' && <button className="icon-btn" onClick={() => act(s, 'undo')} title="They came up after all" aria-label={`Bring ${s.name} back`}><Undo2 /></button>}
+                </div>
+              ))}
+            </div>
+          )}
+        </>
+      )}
+
+      {tab === 'guide' && (
+        <>
+          <label className="seed-search"><Search size={20} /><input className="input" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find a plant" aria-label="Find a plant" /></label>
+          <div className="chips" style={{ flexWrap: 'wrap' }}>
+            {nowChip}
+            {['all', 'vegetable', 'fruit', 'herb', 'flower', 'succulent'].map((c) => <button key={c} className={cx('chip', cat === c && 'on')} aria-pressed={cat === c} onClick={() => setCat(c)}>{c === 'all' ? 'All' : CATEGORY_META[c].label}</button>)}
+          </div>
+          {shown.length ? (
+            <div className="sow-rack wrap">{shown.map((g) => <button key={g.id} className={`mini-packet cat-${g.category}`} onClick={() => setOpen({ kind: 'guide', g })}><PlantArt plant={{ name: g.name, category: g.category }} sway={false} />{short(g.name)}</button>)}</div>
+          ) : <Empty art="sprout" title="Not in the guide" action={<button className="btn" onClick={() => setOpen({ kind: 'add', start: q.trim() })}><Plus /> Add it to my seeds</button>}>You can still keep and track it, using the details on the packet.</Empty>}
+        </>
+      )}
+
+      {open?.kind === 'guide' && (
+        <Sheet title={open.g.name} onClose={close}>
+          <div className="stack-lg">
+            <div className={`seed-hero cat-${open.g.category}`}><PlantArt plant={{ name: open.g.name, category: open.g.category }} /></div>
+            {open.g.way === 'other' ? <div className="stack"><p><b>There’s an easier way than seed.</b></p><p>{open.g.alt}</p></div> : (
+              <>
+                <Guide g={open.g} months={season[open.g.id]} now={month} />
+                <div className="row wrap"><button className="btn" onClick={() => setOpen({ kind: 'sow', g: open.g, name: short(open.g.name) })}><Sprout /> I sowed this</button><button className="btn ghost" onClick={() => setOpen({ kind: 'add', start: short(open.g.name) })}><Plus /> Add to my seeds</button></div>
+              </>
+            )}
+          </div>
+        </Sheet>
+      )}
+      {open?.kind === 'pack' && (() => {
+        const s = seeds.find((x) => x.id === open.id), g = byId[s?.guide];
+        if (!s) return null;
+        return (
+          <Sheet title={s.name} onClose={close}>
+            <div className="stack-lg">
+              <div className={`seed-hero cat-${s.category}`}><PlantArt plant={drawn(s, g)} /></div>
+              <p>{[s.variety, s.count != null && `${s.count} left`, s.expires && `use by ${niceDate(s.expires, true)}`].filter(Boolean).join(' · ') || 'No details on this packet yet.'}{s.notes && <><br /><span className="muted">{s.notes}</span></>}</p>
+              {s.expires && s.expires < today && <div className="banner"><span className="small">Past its date. To test them, keep 10 in a damp paper towel somewhere warm. If 7 or more sprout, they’re fine.</span></div>}
+              {g?.way === 'other' ? <p>{g.alt}</p> : g || s.details ? <Guide g={g} details={s.details} months={season[s.guide]} now={month} /> : <p className="small">Not in the guide yet. As a rule, sow a seed two or three times as deep as it is wide, and keep it damp and warm.</p>}
+              <div className="row wrap">
+                <button className="btn" disabled={s.count === 0} onClick={() => setOpen({ kind: 'sow', seed: s, g, name: s.name })}><Sprout /> I sowed some</button>
+                <button className="btn ghost" onClick={() => setOpen({ kind: 'edit', seed: s })}><Pencil /> Edit</button>
+                <button className="btn ghost" onClick={() => remove(`/seeds/${s.id}`, `Remove ${s.name} from your seed box?`)}><Trash2 /> Remove</button>
+              </div>
+            </div>
+          </Sheet>
+        );
+      })()}
+      {(open?.kind === 'add' || open?.kind === 'edit') && <SeedForm seed={open.seed} start={open.start} guide={guide} onClose={close} onSaved={() => { load(); if (open.kind === 'add') go('box'); }} />}
+      {open?.kind === 'sow' && <SowForm seed={open.seed} g={open.g} name={open.name} today={today} onClose={close} onDone={sown} />}
+      {open?.kind === 'out' && <PlantOut sowing={open.s} g={byId[open.s.guide]} onClose={close} onDone={() => { setOpen(null); load(); }} />}
+    </div>
+  );
+}
