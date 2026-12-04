@@ -212,3 +212,64 @@ export default function Seeds() {
   useEffect(() => { loadGuide().then(setGuide).catch((e) => setError(e.message)); }, []);
   const byId = useMemo(() => Object.fromEntries((guide || []).map((g) => [g.id, g])), [guide]);
 
+  // Links from the calendar open one plant's guide.
+  const want = params.get('plant');
+  useEffect(() => { if (want && byId[want]) setOpen({ kind: 'guide', g: byId[want] }); }, [want, byId]);
+
+  if (error && !data) return <div className="page"><Empty art="sprout" title="Couldn’t open your seeds" action={<button className="btn" onClick={load}>Try again</button>}>{error}</Empty></div>;
+  if (!data || !guide) return <div className="page"><div className="skeleton" style={{ height: 120 }} /><div className="skeleton" style={{ height: 300 }} /></div>;
+
+  const { seeds, sowings, past, season, today } = data;
+  const month = Number(today.slice(5, 7)) - 1;
+  const located = Object.keys(season).length > 0;
+  const timing = (id) => season[id]?.[month];
+  const go = (t) => setParams(t === 'box' ? {} : { tab: t });
+  const close = () => { setOpen(null); if (want) { const p = new URLSearchParams(params); p.delete('plant'); setParams(p, { replace: true }); } };
+  const sown = () => { setOpen(null); load(); go('seedlings'); };
+  const act = async (s, step) => {
+    try { await api(`/sowings/${s.id}`, { method: 'PATCH', body: { step } }); if (step === 'sprouted') toast(`${s.name} is up!`); load(); } catch (e) { toast(e.message, 'error'); }
+  };
+  const remove = async (path, message) => {
+    if (!window.confirm(message)) return;
+    try { await api(path, { method: 'DELETE' }); setOpen(null); load(); } catch (e) { toast(e.message, 'error'); }
+  };
+
+  const rank = { good: 0, trays: 1, ok: 2 };
+  const box = [...seeds].sort((a, b) => (rank[timing(a.guide)] ?? 3) - (rank[timing(b.guide)] ?? 3));
+  const ready = box.filter((s) => timing(s.guide) && s.count !== 0);
+  const shownBox = nowOnly ? ready : box;
+  const find = q.trim().toLowerCase();
+  const shown = guide.filter((g) => (cat === 'all' || g.category === cat) && (!find || [g.name, ...(g.also || [])].some((n) => n.toLowerCase().includes(find))) && (!nowOnly || timing(g.id)));
+  const dueCount = sowings.filter((s) => s.step.due <= today).length;
+  const label = (s) => (s.count === 0 ? 'Empty' : s.expires && s.expires < today ? 'Old: test first' : { good: 'Sow now', trays: 'Start in trays', ok: 'Can sow now' }[timing(s.guide)]);
+  const nowChip = located && <button className={cx('chip', nowOnly && 'on')} aria-pressed={nowOnly} onClick={() => setNowOnly(!nowOnly)}><Sprout size={16} /> Sow in {FULL[month]}</button>;
+
+  return (
+    <div className="page">
+      <div className="page-head">
+        <div><h1>Seeds</h1><p className="sub">Your packets, what you’ve sown, and how to grow each one.</p></div>
+        <button className="btn" onClick={() => setOpen({ kind: 'add' })}><Plus /> Add seeds</button>
+      </div>
+      <div className="segmented" role="tablist">
+        {TABS.map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} className={cx(tab === k && 'on')} onClick={() => go(k)}>{l}{k === 'seedlings' && dueCount > 0 && <span className="seed-dot">{dueCount}</span>}</button>)}
+      </div>
+
+      {tab !== 'seedlings' && !located && <div className="banner"><MapPin size={20} /><span className="small spacer">{garden.lat == null ? 'Set your garden’s location to see what to sow each month.' : 'Couldn’t check your climate just now, so sowing months are hidden.'}</span>{garden.lat == null && <Link to="/garden" className="btn sm">Set it</Link>}</div>}
+
+      {tab === 'box' && (seeds.length ? (
+        <>
+          {located && <div className="row wrap">{nowChip}<span className="small">{ready.length ? `${ready.length} of your packets can be sown this month.` : 'None of your packets suit this month.'}</span></div>}
+          <div className="seed-grid">
+            {shownBox.map((s) => (
+              <button key={s.id} className={cx('seed-pack', `cat-${s.category}`, s.count === 0 && 'spent')} onClick={() => setOpen({ kind: 'pack', id: s.id })}>
+                {label(s) && <span className={cx('seed-tag', timing(s.guide) === 'good' && s.count !== 0 && !(s.expires && s.expires < today) && 'now')}>{label(s)}</span>}
+                <PlantArt plant={drawn(s, byId[s.guide])} sway={false} />
+                <b>{s.name}</b>{s.variety && <span>{s.variety}</span>}
+                {s.count != null && <small>{s.count} left</small>}
+              </button>
+            ))}
+            <button className="seed-pack add" onClick={() => setOpen({ kind: 'add' })}><Plus size={30} /><b>Add seeds</b></button>
+          </div>
+        </>
+      ) : <Empty art={<SeedTray stage={1} />} title="Your seed box is empty" action={<button className="btn" onClick={() => setOpen({ kind: 'add' })}><Plus /> Add seeds</button>}>Add the packets you have, or seeds you saved yourself. Any plant works.</Empty>)}
+
