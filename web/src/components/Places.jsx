@@ -59,3 +59,59 @@ export function PlaceFish({ kind, data, n = 2 }) {
 /** How plants stand in each place: floating, in a cement bowl, or in their own pot. */
 export const potIn = (kind) => (WATER[kind] ? 'water' : kind === 'bowl' ? 'bowl' : true);
 
+/** A small picture of a kind of place with one plant in it, for cards. */
+export const PlaceArt = ({ kind, like }) => <span className="place-art" aria-hidden><PlaceGround kind={kind} /><PlantArt kind={like || SPOT_KINDS[kind]?.like || 'sprout'} seed={kind} sway={false} pot={potIn(kind)} /></span>;
+
+const Pic = ({ children, vb = '0 0 120 84' }) => <svg className="mini-pic" viewBox={vb} aria-hidden><g filter="url(#gouache)">{children}</g></svg>;
+
+// ---- sunlight: how high the sun is, and how much shade covers the ground ----
+export const SUN = [
+  { id: 'Full sun most of the day', label: 'Full sun', hint: 'Most of the day', sky: '#fbdc95', sun: [60, 28, 18], shade: null },
+  { id: 'Morning sun, afternoon shade', label: 'Morning sun', hint: 'Shade after lunch', sky: '#fbd9c4', sun: [24, 36, 15], shade: 'right' },
+  { id: 'Afternoon sun', label: 'Afternoon sun', hint: 'Shade until noon', sky: '#f9c49a', sun: [96, 36, 15], shade: 'left' },
+  { id: 'Dappled shade', label: 'Dappled', hint: 'Sun through leaves', sky: '#dfe8b4', sun: [60, 26, 13], shade: 'leaves' },
+  { id: 'Mostly shade', label: 'Mostly shade', hint: 'Little direct sun', sky: '#a9c4c4', sun: [92, 22, 10], shade: 'all' },
+];
+export const SunArt = ({ id }) => {
+  const s = SUN.find((x) => x.id === id);
+  if (!s) return <Pic><rect width="120" height="84" fill="#d3e8d8" /><circle cx="60" cy="38" r="17" fill="none" stroke="#f3ab2c" strokeWidth="4" strokeDasharray="5 6" /><path d="M0 62H120V84H0Z" fill="#8fb56a" /></Pic>;
+  const [x, y, r] = s.sun;
+  return (
+    <Pic>
+      <rect width="120" height="84" fill={s.sky} />
+      {s.shade !== 'all' && Array.from({ length: 10 }, (_, i) => <path key={i} d={`M${x} ${y - r - 4}V${y - r - 10}`} transform={`rotate(${i * 36} ${x} ${y})`} stroke="#f3ab2c" strokeWidth="3.400" strokeLinecap="round" />)}
+      <circle cx={x} cy={y} r={r} fill={s.shade === 'all' ? '#f6dfae' : '#f3ab2c'} />
+      <path d="M0 62Q60 52 120 62V84H0Z" fill="#8fb56a" />
+      {s.shade === 'right' && <><path d="M72 58L120 60V84H58Z" fill="#3f7a5a" /><path d="M88 66V14H118V66Z" fill="#c5765a" /><path d="M84 16L103 2L122 16Z" fill="#8f3f30" /></>}
+      {s.shade === 'left' && <><path d="M0 60L48 58L62 84H0Z" fill="#3f7a5a" /><path d="M2 66V14H32V66Z" fill="#c5765a" /><path d="M-2 16L17 2L36 16Z" fill="#8f3f30" /></>}
+      {(s.shade === 'leaves' || s.shade === 'all') && <><path d="M0 62Q60 54 120 62V84H0Z" fill="#3f7a5a" opacity={s.shade === 'all' ? 1 : 0.5} />{[[4, 6, 110], [26, -4, 150], [94, -4, 210], [116, 6, 250], [50, -8, 170], [72, -8, 190]].map(([lx, ly, a], i) => <Leaf key={lx} x={lx} y={ly} l={s.shade === 'all' ? 44 : 30} w={11} a={a} f={i % 2 ? '#1f6152' : '#4b8b3f'} />)}</>}
+      {s.shade === 'leaves' && [[26, 70], [50, 76], [78, 70], [98, 77]].map(([a, b]) => <ellipse key={a} cx={a} cy={b} rx="8" ry="3" fill="#e6e08a" />)}
+    </Pic>
+  );
+};
+
+// ---- soil: what it looks like in a spade's depth, and how it behaves in a few words ----
+export const SOIL = {
+  loam: { label: 'Loam', feel: 'Crumbly and easy', c: '#7a4a36' }, sandy: { label: 'Sandy', feel: 'Gritty, drains fast', c: '#d9ae6c' }, clay: { label: 'Clay', feel: 'Sticky, holds water', c: '#b5603f' }, silt: { label: 'Silt', feel: 'Silky and smooth', c: '#a08a72' },
+  peaty: { label: 'Peaty', feel: 'Dark and spongy', c: '#3f2a28' }, chalky: { label: 'Chalky', feel: 'Pale and stony', c: '#d6cbb8' }, 'potting mix': { label: 'Potting mix', feel: 'Bagged, for pots', c: '#5a3a30' }, 'raised-bed mix': { label: 'Raised-bed mix', feel: 'Compost blend', c: '#6b4a32' },
+};
+export const SoilArt = ({ type }) => {
+  const c = SOIL[type]?.c || '#a9917c', dark = mix(c, '#20100c', 0.3), pale = mix(c, '#fff3dc', 0.4);
+  return (
+    <Pic>
+      <rect width="120" height="84" fill="#d3e8d8" /><path d="M0 26H120V84H0Z" fill={c} /><path d="M0 60Q30 52 60 60T120 58V84H0Z" fill={dark} />
+      {type === 'clay' && <path d="M14 38L34 48L28 66M60 34L72 50L96 46M72 50L66 74M104 60L94 76" stroke={dark} strokeWidth="3" fill="none" strokeLinecap="round" />}
+      {type === 'silt' && <path d="M6 38Q30 32 56 38T114 37M10 50Q40 44 70 50T116 48M8 70Q40 64 70 70T114 69" stroke={pale} strokeWidth="2.600" fill="none" strokeLinecap="round" />}
+      {type === 'sandy' && Array.from({ length: 40 }, (_, i) => <circle key={i} cx={(i * 31) % 120} cy={32 + ((i * 19) % 50)} r="1.700" fill={i % 2 ? pale : dark} />)}
+      {type === 'chalky' && [[16, 44, 9], [44, 38, 6], [66, 52, 11], [98, 42, 8], [34, 68, 8], [90, 70, 10]].map(([x, y, r]) => <path key={x} d={`M${x - r} ${y}l${r * 0.6} ${-r * 0.8}l${r} ${r * 0.2}l${r * 0.4} ${r * 0.8}l${-r} ${r * 0.6}Z`} fill="#fffaf0" />)}
+      {!['clay', 'silt', 'sandy', 'chalky'].includes(type) && Array.from({ length: 15 }, (_, i) => <ellipse key={i} cx={(i * 37 + 8) % 118} cy={34 + ((i * 23) % 46)} rx={2 + (i % 3)} ry={1.8 + (i % 2)} fill={type === 'potting mix' && i % 2 ? '#fff6e6' : i % 2 ? pale : dark} />)}
+      {type === 'peaty' && <path d="M10 44l16 6M48 40l18 -4M84 50l20 4M30 70l18 -5" stroke="#8a6a4a" strokeWidth="2.400" strokeLinecap="round" />}
+      {['loam', 'raised-bed mix'].includes(type) && <path d="M76 66q6 -7 12 0t12 0" stroke="#e58a86" strokeWidth="4.600" fill="none" strokeLinecap="round" />}
+      {type ? [10, 28, 47, 66, 84, 104].map((x, i) => <Leaf key={x} x={x} y={28} l={13 + (i % 2) * 4} w={3.4} a={i % 2 ? 14 : -14} f={i % 2 ? '#4b8b3f' : '#a6b934'} />) : null}
+    </Pic>
+  );
+};
+
+/** Where on earth: a fold-out map with a pin. */
+export const PinArt = ({ empty }) => <Pic><rect width="120" height="84" fill="#a9d3de" /><path d="M0 0H44Q52 16 36 28T30 58Q34 72 14 84H0ZM74 84Q66 66 82 56T92 26Q88 10 104 0H120V84Z" fill="#a9cf7a" /><path d="M0 46Q40 34 60 48T120 40" stroke="#fff3e2" strokeWidth="3.600" fill="none" strokeDasharray="7 6" /><path d="M40 0V84M80 0V84" stroke="#0f2f38" opacity=".1" strokeWidth="2" /><ellipse cx="60" cy="62" rx="10" ry="3.600" fill="#0f2f38" opacity=".3" /><path d="M60 62C46 44 42 38 42 29A18 18 0 0 1 78 29C78 38 74 44 60 62Z" fill={empty ? '#b9ab98' : '#d8402a'} /><circle cx="60" cy="29" r="7" fill="#fff3e2" /></Pic>;
+export const SignArt = () => <Pic><rect width="120" height="84" fill="#d3e8d8" /><path d="M0 64Q60 54 120 64V84H0Z" fill="#8fb56a" /><path d="M56 22h8v56h-8Z" fill="#8f5f35" /><path d="M18 18H96L110 32L96 46H18Z" fill="#d9a05c" /><path d="M28 28H76M28 37H64" stroke="#8f5f35" strokeWidth="3.600" strokeLinecap="round" />{[-34, 0, 34].map((a) => <Leaf key={a} x={34} y={76} l={22} w={6} a={a} f="#4b8b3f" />)}{[-26, 10, 40].map((a) => <Leaf key={a} x={88} y={76} l={20} w={6} a={a} f="#1f6152" />)}</Pic>;
