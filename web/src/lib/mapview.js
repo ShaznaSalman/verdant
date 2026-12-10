@@ -57,3 +57,58 @@ export function useMapView(frame, world, ready, busy) {
     if (dx || dy) apply({ ...v.current, x: v.current.x + dx, y: v.current.y + dy }, true);
   }, [apply]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  /** A point on the screen, in map units. */
+  const toMap = (cx, cy) => {
+    const r = frame.current.getBoundingClientRect(), [w, h] = cell(), o = v.current;
+    return { x: ((cx - r.left - o.x) / (w * o.z)) * 100, y: ((cy - r.top - o.y) / (h * o.z)) * 100 };
+  };
+
+  useEffect(() => {
+    if (!ready) return undefined;
+    const f = frame.current, down = new Map();
+    let last = null;
+    flyTo('home', false);
+    const size = new ResizeObserver(() => apply(v.current));
+    size.observe(f);
+
+    const start = (e) => {
+      if (e.button || e.target.closest('.gm-zoom, .gm-tools')) return;
+      if (e.pointerType !== 'touch' && e.target.closest('.gm-place, .gm-label, .gm-decor')) return; // a mouse on a thing drags the thing
+      down.set(e.pointerId, { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, on: false });
+      last = null;
+    };
+    const move = (e) => {
+      const p = down.get(e.pointerId); if (!p) return;
+      const dx = e.clientX - p.x, dy = e.clientY - p.y;
+      if (isBusy.current()) { p.x = e.clientX; p.y = e.clientY; return; }
+      if (down.size === 1) {
+        if (!p.on && Math.hypot(e.clientX - p.sx, e.clientY - p.sy) < 6) return;
+        p.on = true; f.classList.add('sliding');
+        apply({ ...v.current, x: v.current.x + dx, y: v.current.y + dy });
+      }
+      p.x = e.clientX; p.y = e.clientY;
+      if (down.size === 2) {
+        const [a, b] = [...down.values()], r = f.getBoundingClientRect(), far = Math.hypot(a.x - b.x, a.y - b.y), mx = (a.x + b.x) / 2 - r.left, my = (a.y + b.y) / 2 - r.top;
+        if (last) { v.current = { ...v.current, x: v.current.x + mx - last.mx, y: v.current.y + my - last.my }; zoomAt(v.current.z * (far / last.far), mx, my); }
+        last = { far, mx, my };
+      }
+    };
+    const end = (e) => { if (down.delete(e.pointerId)) { last = null; if (!down.size) f.classList.remove('sliding'); } };
+    // Ctrl + wheel (and a trackpad pinch) zooms. A sideways swipe slides. A plain wheel still scrolls the page.
+    const wheel = (e) => {
+      const r = f.getBoundingClientRect();
+      if (e.ctrlKey || e.metaKey) { e.preventDefault(); zoomAt(v.current.z * Math.exp(-e.deltaY * 0.004), e.clientX - r.left, e.clientY - r.top); }
+      else if (Math.abs(e.deltaX) > Math.abs(e.deltaY) || e.shiftKey) { e.preventDefault(); apply({ ...v.current, x: v.current.x - (e.deltaX || e.deltaY) }); }
+    };
+    const focus = (e) => { if (e.target.matches('.gm-label, .gm-decor, .gm-plant') && e.target.matches(':focus-visible')) reveal(e.target); };
+    f.addEventListener('pointerdown', start); f.addEventListener('wheel', wheel, { passive: false }); f.addEventListener('focusin', focus);
+    window.addEventListener('pointermove', move); window.addEventListener('pointerup', end); window.addEventListener('pointercancel', end);
+    return () => {
+      size.disconnect();
+      f.removeEventListener('pointerdown', start); f.removeEventListener('wheel', wheel); f.removeEventListener('focusin', focus);
+      window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', end); window.removeEventListener('pointercancel', end);
+    };
+  }, [ready]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  return { view: v, area, apply, zoomBy, flyTo, reveal, toMap };
+}
