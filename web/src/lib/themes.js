@@ -60,3 +60,63 @@ export const THEMES = {
 };
 export const themeOf = (key) => THEMES[key] || THEMES.jungle;
 
+/** The colours for one scene, softened towards its background so the plants always stand out in front. */
+export function sceneOf(key, day) {
+  const t = themeOf(key), base = day ? t.skyDay : t.night.bg;
+  return {
+    ...t, base,
+    back: t.leaves.map((c) => mix(c, base, day ? 0.52 : 0.6)),
+    far: t.leaves.map((c) => mix(c, base, day ? 0.76 : 0.8)),
+    vine: t.vines.map((c) => (day ? c : mix(c, base, 0.16))),
+  };
+}
+/** The bank of plants at the foot of a page, against the page colour. */
+export function footOf(key, night) {
+  const t = themeOf(key), light = t.day && !night, base = light ? t.day.bg : t.night.bg;
+  return { ...t, light, base, foot: t.foot.map((c) => mix(c, base, light ? 0.4 : 0.36)), far: t.leaves.map((c) => mix(c, base, light ? 0.68 : 0.78)) };
+}
+
+// The garden map is always a daylit painting: water or ground around it, two greens (or sand, or snow) and a path.
+const MAPS = {
+  jungle: ['#1f5f68', '#8fb85a', '#7aa64c', '#4f7f3c', '#ecd2a4', '#c9a06e'], blush: ['#a9d3cf', '#b9d488', '#a5c674', '#7fa85a', '#fbe6cf', '#dba58a'],
+  sakura: ['#d9a3c0', '#c3dba0', '#f4bccd', '#8fb07a', '#fff0ea', '#d99aa8'], meadow: ['#8fcbe0', '#a9cf5f', '#94bf4c', '#6f9f3c', '#f6e2ae', '#c9a45f'],
+  desert: ['#8f4a5a', '#ecb978', '#e0a260', '#b5713f', '#fbe3ba', '#c98a54'], lagoon: ['#14557f', '#f2dca4', '#7fcab5', '#d9b87a', '#fff4d8', '#d0a878'],
+  autumn: ['#7a3f2c', '#d9a848', '#c98a38', '#93602a', '#f6ddb0', '#b5804a'], winter: ['#7fb0cc', '#f4f9fc', '#dbeaf3', '#a9c9da', '#cfe0ea', '#8fb0c4'],
+  lavender: ['#4f4288', '#a5bd8a', '#b59ae0', '#6f8560', '#f0e2f2', '#a88fc0'],
+};
+export function mapOf(key) {
+  const t = themeOf(key), [sea, land, land2, edge, path, stone] = MAPS[THEMES[key] ? key : 'jungle'];
+  return { sea, land, land2, edge, path, stone, trees: t.leaves, clumps: t.clumps, accents: t.foot.slice(2), drift: t.drift };
+}
+
+const CREAM = '#fdebd8';
+const block = (sel, vars) => `${sel}{${Object.entries(vars).map(([k, v]) => `--${k}:${v}`).join(';')}}`;
+const css = Object.entries(THEMES).map(([key, t]) => {
+  const n = t.night, r = `:root[data-look='${key}']`;
+  const all = {
+    sun: t.sun, strip: t.strip, floor: t.floor, 'sky-day': t.skyDay, 'sky-grey': mix(t.skyDay, '#8fa5ad', 0.34), night: n.bg, 'night-2': n.surf, 'night-3': mix(n.surf, CREAM, 0.08), 'night-line': mix(n.surf, CREAM, 0.2), ledge: n.ledge,
+    'cloud-night': mix(n.bg, CREAM, 0.1), 'cloud-night-2': mix(n.bg, CREAM, 0.05), 'soil-muted': mix(CREAM, n.surf, 0.18), 'btn-dark': n.surf, side: n.side,
+  };
+  const night = {
+    bg: n.bg, 'bg-2': mix(n.bg, CREAM, 0.14), surface: n.surf, 'surface-2': mix(n.surf, CREAM, 0.08), 'ink-2': mix(CREAM, n.bg, 0.09), muted: mix(CREAM, n.bg, 0.18), line: mix(n.surf, CREAM, 0.17),
+    btn: t.sun, side: n.side, soil: n.surf, 'soil-2': mix(n.surf, CREAM, 0.09), 'heat-0': mix(n.surf, CREAM, 0.15), 'viz-grid': mix(n.surf, CREAM, 0.12), 'viz-base': mix(n.surf, CREAM, 0.3),
+    wash: `radial-gradient(90rem 34rem at 78% -8rem, ${mix(n.bg, t.leaves[0], 0.26)}, transparent 72%)`,
+  };
+  const out = [block(r, all), block(`${r}[data-theme='dark'],${r} [data-theme='dark']`, night)];
+  if (t.day) {
+    const d = t.day;
+    out.push(block(`${r}[data-theme='light']`, {
+      bg: d.bg, 'bg-2': mix(d.bg, d.ink, 0.12), surface: d.surf, 'surface-2': mix(d.surf, d.bg, 0.5), ink: d.ink, 'ink-2': mix(d.ink, d.bg, 0.14), muted: mix(d.ink, d.bg, 0.25), line: mix(d.bg, d.ink, 0.1), g900: d.ink,
+      btn: n.surf, soil: n.surf, 'soil-2': mix(n.surf, CREAM, 0.09), 'heat-0': mix(d.bg, d.ink, 0.05), wash: `radial-gradient(90rem 34rem at 78% -8rem, ${mix(d.bg, '#ffffff', 0.55)}, transparent 72%)`,
+    }));
+  }
+  return out.join('\n');
+}).join('\n');
+
+export function applyTheme(key) {
+  const t = themeOf(key), root = document.documentElement;
+  if (!document.getElementById('verdant-themes')) document.head.append(Object.assign(document.createElement('style'), { id: 'verdant-themes', textContent: css }));
+  root.dataset.look = THEMES[key] ? key : 'jungle';
+  root.dataset.theme = t.day ? 'light' : 'dark';
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', t.night.side);
+}
