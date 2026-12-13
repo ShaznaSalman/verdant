@@ -79,3 +79,69 @@ export function CatBody({ look, pose = 'sit' }) {
 }
 export const CatArt = ({ look, pose }) => <svg className={`decor-art cat-art is-${pose || 'sit'}`} viewBox="0 0 104 80" aria-hidden><g filter="url(#gouache)"><CatBody look={look} pose={pose} /></g></svg>;
 
+const calm = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+const between = (a, b) => a + Math.random() * (b - a);
+
+/**
+ * Lets a cat stroll around its own spot on the map. Returns where it is now and what it is doing.
+ * `el` is its element. Nothing here is saved: the saved position is the place it keeps coming back to.
+ */
+export function useWander(d, el, still) {
+  const roam = catOf(d.data).roam, home = useRef({ x: d.x, y: d.y });
+  const [s, setS] = useState({ x: d.x, y: d.y, ms: 0, pose: 'sit', left: false, key: `${d.x},${d.y}` });
+  const key = `${d.x},${d.y}`;
+  useEffect(() => { home.current = { x: d.x, y: d.y }; }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (still || roam === 'stay' || calm()) return undefined;
+    let t, at = { x: d.x, y: d.y };
+    const rest = (first) => {
+      const nap = !first && Math.random() < 0.28;
+      setS((o) => ({ ...at, ms: 0, pose: nap ? 'nap' : 'sit', left: o.left, key }));
+      t = setTimeout(stroll, first ? between(900, 2600) : nap ? between(7000, 13000) : between(2200, 6500));
+    };
+    const stroll = () => {
+      if (document.hidden) { t = setTimeout(stroll, 3000); return; }
+      const h = home.current, far = roam === 'far';
+      const [x0, x1, y0, y1] = far ? [-90, 190, 24, 194] : [Math.max(-94, h.x - 26), Math.min(194, h.x + 26), Math.max(20, h.y - 20), Math.min(196, h.y + 20)];
+      const reach = far ? 46 : 60, to = { x: Math.min(x1, Math.max(x0, at.x + between(-reach, reach))), y: Math.min(y1, Math.max(y0, at.y + between(-reach, reach) * 0.6)) };
+      const w = el.current?.offsetParent; if (!w) { t = setTimeout(stroll, 2000); return; }
+      const dx = ((to.x - at.x) / 100) * w.offsetWidth, ms = Math.max(700, (Math.hypot(dx, ((to.y - at.y) / 100) * w.offsetHeight) / 62) * 1000);
+      setS({ ...to, ms, pose: 'walk', left: dx < 0, key }); at = to;
+      t = setTimeout(rest, ms);
+    };
+    rest(true);
+    return () => clearTimeout(t);
+  }, [still, roam, key]); // eslint-disable-line react-hooks/exhaustive-deps
+  return still || s.key !== key || roam === 'stay' ? { x: d.x, y: d.y, ms: 0, pose: 'sit', left: s.left } : s;
+}
+
+const Dots = ({ label, list, value, onPick }) => <div className="field"><span>{label}</span><div className="dots">{list.map(([v, n]) => <button key={v} type="button" className={cx('dot-pick', value === v && 'on')} style={{ '--c': v }} aria-label={n} title={n} aria-pressed={value === v} onClick={() => onPick(v)} />)}</div></div>;
+const Looks = ({ label, list, look, field, onPick }) => (
+  <div className="field"><span>{label}</span><div className="cat-looks">{list.map(([v, n]) => (
+    <button key={v} type="button" className={cx('pick', look[field] === v && 'on')} aria-pressed={look[field] === v} onClick={() => onPick(v)}><span className="cat-pic"><CatArt look={{ ...look, [field]: v }} /></span><b>{n}</b></button>
+  ))}</div></div>
+);
+
+export function CatSheet({ cat, onSave, onClose }) {
+  const [c, setC] = useState(() => catOf(cat.data));
+  const set = (k) => (v) => setC((o) => ({ ...o, [k]: v }));
+  const surprise = () => { const any = (l) => l[Math.floor(Math.random() * l.length)][0]; setC((o) => ({ ...o, coat: any(COATS), marks: any(MARKS), eyes: any(EYES), wear: any(WEAR), tint: any(TINTS) })); };
+  return (
+    <Sheet wide title={c.name.trim() || 'Your garden cat'} onClose={onClose}>
+      <form className="stack-lg" onSubmit={(e) => { e.preventDefault(); onSave({ ...c, name: c.name.trim() }); }}>
+        <div className="cat-stage"><CatArt look={c} /><CatArt look={c} pose="walk" /><CatArt look={c} pose="nap" /></div>
+        <div className="row" style={{ alignItems: 'flex-end' }}>
+          <label className="field spacer"><span>Name</span><input className="input" value={c.name} onChange={(e) => set('name')(e.target.value)} placeholder="e.g. Marmalade" maxLength={24} /></label>
+          <button type="button" className="btn ghost" onClick={surprise}>Surprise me</button>
+        </div>
+        <Dots label="Fur" list={COATS} value={c.coat} onPick={set('coat')} />
+        <Looks label="Markings" list={MARKS} look={c} field="marks" onPick={set('marks')} />
+        <Dots label="Eyes" list={EYES} value={c.eyes} onPick={set('eyes')} />
+        <Looks label="Wearing" list={WEAR} look={c} field="wear" onPick={set('wear')} />
+        {!['none', 'leaf'].includes(c.wear) && <Dots label="Colour of that" list={TINTS} value={c.tint} onPick={set('tint')} />}
+        <div className="field"><span>Where does it wander?</span><div className="segmented">{ROAM.map(([v, n]) => <button key={v} type="button" className={cx(c.roam === v && 'on')} aria-pressed={c.roam === v} onClick={() => set('roam')(v)}>{n}</button>)}</div></div>
+        <button className="btn lg block">Save cat</button>
+      </form>
+    </Sheet>
+  );
+}
