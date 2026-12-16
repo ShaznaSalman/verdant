@@ -66,3 +66,73 @@ export function Swim({ fish, cx: x, cy: y, rx, ry, scale = 1 }) {
   );
 }
 
+const PLACES = [[-0.62, -0.06], [0.6, 0.1], [0.06, -0.52], [-0.2, 0.6], [0.36, 0.62], [-0.42, -0.5], [0.74, -0.3], [-0.78, 0.34]];
+/** The chosen flowers, spread around the edge so the fish have room in the middle. */
+export function Floating({ flowers, cx: x, cy: y, rx, ry, scale = 1, min = 4, flip }) {
+  if (!flowers.length) return null;
+  const n = Math.max(min, flowers.length);
+  return PLACES.slice(0, n).map(([a, b], i) => [x + a * rx, y + b * ry, flowers[i % flowers.length], i]).sort((p, q) => p[1] - q[1])
+    .map(([a, b, k, i]) => FLOATS[k] && <g key={i} transform={`translate(${a} ${b}) scale(${(i % 2 ? -1 : 1) * (flip ? -1 : 1) * scale} ${scale})`}>{FLOATS[k].art}</g>);
+}
+
+/** The pond you can put anywhere. Three layers, so only the fish are redrawn as they swim. */
+export function PondArt({ data }) {
+  const p = pondOf(data), w = { cx: 85, cy: 44, rx: 70, ry: 27 }, vb = '0 0 170 84';
+  return (
+    <span className="decor-art pond-art" aria-hidden>
+      <svg viewBox={vb}><g filter="url(#gouache)"><ellipse cx="85" cy="46" rx="83" ry="36" fill="#b0a08c" />{Array.from({ length: 20 }, (_, i) => { const a = (i * 6.2832) / 20; return <ellipse key={i} cx={85 + Math.cos(a) * 75} cy={45 + Math.sin(a) * 30.5} rx="10.500" ry="6.800" fill={['#dccfb8', '#c4b49c', '#e9dcc4'][i % 3]} />; })}<ellipse cx="85" cy="44" rx="70" ry="26.500" fill="#2f7f99" /><ellipse cx="85" cy="46" rx="62" ry="21.500" fill="#4198b0" /><path d="M38 34Q60 25 88 28M66 60Q98 57 122 59" stroke="#a5d0d4" strokeWidth="2.600" fill="none" strokeLinecap="round" /></g></svg>
+      <svg viewBox={vb}><Swim fish={p.fish} {...w} rx={60} ry={21} scale={0.6} /></svg>
+      <svg viewBox={vb}><g filter="url(#gouache)"><Floating flowers={p.flowers} {...w} scale={0.95} /></g></svg>
+    </span>
+  );
+}
+
+const CEMENT = ['#c9c3b8', '#a9a297', '#e4dfd4', '#857e74'];
+/** A cement bowl on a pedestal. The round one is wide and low, the urn is tall. */
+export function BowlArt({ kind, data }) {
+  const f = data?.flowers || BOWL[kind], [a, b, hi, lo] = CEMENT, urn = kind === 'lotusurn';
+  const water = urn ? { cx: 50, cy: 52, rx: 32, ry: 6.5 } : { cx: 60, cy: 46, rx: 48, ry: 9 };
+  return (
+    <svg className="decor-art" viewBox={urn ? '0 0 100 140' : '0 0 120 112'} aria-hidden><g filter="url(#gouache)">
+      {urn ? <><path d="M22 126H78V138H22ZM28 118H72V127H28Z" fill={b} /><path d="M22 126H60V138H22ZM28 118H58V127H28Z" fill={a} /><path d="M42 94H58L64 119H36Z" fill={a} /><path d="M52 94H58L64 119H54Z" fill={lo} opacity=".55" /><path d="M12 54H88Q88 84 62 96H38Q12 84 12 54Z" fill={a} /><path d="M64 56H88Q88 84 62 96H54Q66 80 64 56Z" fill={lo} opacity=".45" />{[24, 37, 50, 63, 76].map((x) => <path key={x} d={`M${x - 6} 92Q${x - 7} 74 ${x} 66Q${x + 7} 74 ${x + 6} 92`} transform={`translate(${(50 - x) * 0.25} 0)`} fill="none" stroke={hi} strokeWidth="2.400" strokeLinecap="round" />)}<ellipse cx="50" cy="53" rx="42" ry="10" fill={hi} /><ellipse cx="50" cy="53" rx="35" ry="7.500" fill="#2f7f99" /><path d="M24 52Q36 48 52 49" stroke="#a5d0d4" strokeWidth="2" fill="none" strokeLinecap="round" /></>
+        : <><path d="M34 98H86V110H34Z" fill={a} /><path d="M66 98H86V110H66Z" fill={lo} opacity=".5" /><path d="M48 74H72L78 99H42Z" fill={a} /><path d="M62 74H72L78 99H64Z" fill={lo} opacity=".5" /><path d="M46 84H74" stroke={hi} strokeWidth="4" strokeLinecap="round" /><path d="M2 48H118Q112 78 78 80H42Q8 78 2 48Z" fill={a} /><path d="M84 52H118Q112 78 78 80H62Q84 72 84 52Z" fill={lo} opacity=".42" /><path d="M12 62Q60 76 108 62" stroke={hi} strokeWidth="2.600" fill="none" strokeDasharray="1 7" strokeLinecap="round" /><path d="M20 70Q26 60 18 57" stroke="#7f9a5a" strokeWidth="4" fill="none" strokeLinecap="round" opacity=".7" /><ellipse cx="60" cy="47" rx="58" ry="13.500" fill={hi} /><ellipse cx="60" cy="47" rx="51" ry="10.500" fill="#2f7f99" /><path d="M20 46Q36 40 58 41" stroke="#a5d0d4" strokeWidth="2.200" fill="none" strokeLinecap="round" /></>}
+      {f.length > 0 && (urn ? [[-0.5, 0.25, 1], [0.5, 0.35, 1.05], [0, 0.1, 1.35]] : [[0, -0.5, 1.05], [-0.62, 0, 1.25], [0.62, 0.1, 1.2], [0, 0.5, 1.35]]).map(([x, y, s], i) => <g key={i} transform={`translate(${water.cx + x * water.rx} ${water.cy + y * water.ry}) scale(${i % 2 ? -s : s} ${s})`}>{FLOATS[f[i % f.length]]?.art}</g>)}
+    </g></svg>
+  );
+}
+
+/** A fish in a little square of water, for choosing one. */
+const FishPic = ({ kind }) => <svg viewBox="-30 -19 56 38" className="fish-pic" aria-hidden><rect x="-30" y="-19" width="56" height="38" fill="#4198b0" /><path d="M-26 -12q8 -4 16 0M6 14q8 -4 16 0" stroke="#a5d0d4" strokeWidth="1.600" fill="none" strokeLinecap="round" /><g className="fish-still">{FISH[kind].art}</g></svg>;
+const FloatPic = ({ kind }) => <svg viewBox="-26 -32 52 44" className="fish-pic" aria-hidden><rect x="-26" y="-32" width="52" height="44" fill="#4198b0" /><g filter="url(#gouache)">{FLOATS[kind].art}</g></svg>;
+
+const MOST = 14, EACH = 6;
+export function FishPicker({ fish, onChange }) {
+  const total = Object.values(fish).reduce((s, n) => s + n, 0);
+  const put = (k, n) => { const next = { ...fish, [k]: n }; if (!n) delete next[k]; onChange(next); };
+  return (
+    <div className="field"><span>Fish <small className="muted">{total ? `${total} swimming${total >= MOST ? ', and that’s a full pond' : ''}` : 'none yet'}</small></span>
+      <div className="fish-list">{Object.entries(FISH).map(([k, f]) => { const n = fish[k] || 0; return (
+        <div key={k} className={cx('fish-item', n > 0 && 'on')}><FishPic kind={k} /><b>{f.label}</b>
+          <div className="fish-count"><button type="button" onClick={() => put(k, n - 1)} disabled={!n} aria-label={`One less ${f.label}`}><Minus /></button><output aria-label={`${f.label}: ${n}`}>{n}</output><button type="button" onClick={() => put(k, n + 1)} disabled={n >= EACH || total >= MOST} aria-label={`One more ${f.label}`}><Plus /></button></div></div>
+      ); })}</div>
+    </div>
+  );
+}
+
+/** Choose what lives in a pond, or what grows in a cement bowl. */
+export function PondSheet({ item, onSave, onClose }) {
+  const bowl = BOWL[item.kind];
+  const [p, setP] = useState(() => (bowl ? { fish: {}, flowers: item.data?.flowers || bowl } : pondOf(item.data)));
+  const flip = (k) => setP((o) => ({ ...o, flowers: o.flowers.includes(k) ? o.flowers.filter((x) => x !== k) : [...o.flowers, k] }));
+  return (
+    <Sheet wide title={bowl ? 'What grows in it?' : 'Your pond'} onClose={onClose}>
+      <form className="stack-lg" onSubmit={(e) => { e.preventDefault(); onSave(p); }}>
+        <div className={cx('pond-stage', bowl && 'is-bowl')}>{bowl ? <BowlArt kind={item.kind} data={p} /> : <PondArt data={p} />}</div>
+        {!bowl && <FishPicker fish={p.fish} onChange={(fish) => setP((o) => ({ ...o, fish }))} />}
+        <div className="field"><span>{bowl ? 'Plants' : 'Floating flowers'}</span><div className="cat-looks">{Object.entries(FLOATS).map(([k, f]) => <button key={k} type="button" className={cx('pick', p.flowers.includes(k) && 'on')} aria-pressed={p.flowers.includes(k)} onClick={() => flip(k)}><FloatPic kind={k} /><b>{f.label}</b></button>)}</div></div>
+        <p className="small muted">These are only for looks. To track a lily or lotus you really grow, add it as a plant and put it in a Lily pond or Cement bowls.</p>
+        <button className="btn lg block">Save</button>
+      </form>
+    </Sheet>
+  );
+}
