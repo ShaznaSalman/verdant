@@ -132,3 +132,85 @@ export function Drift({ kind, page }) {
   );
 }
 
+/** The theme painted very faintly behind the whole sidebar: something hanging from the top, then plants on three rising banks. */
+export function SideScene() {
+  const { theme } = useApp();
+  const t = sceneOf(theme, false), side = t.night.side, h = t.hang || 'vine';
+  const faint = (c, k) => mix(c, side, k), acc = t.foot.slice(2).map((c) => faint(c, 0.66));
+  const banks = [
+    { y: 30, k: 0.84, clump: 0, at: { right: -120, width: 330 }, d: 'M0 34Q70 4 150 22T300 10V400H0Z' },
+    { y: 53, k: 0.8, clump: 1, at: { left: -130, width: 340 }, d: 'M0 12Q90 2 170 26T300 22V400H0Z' },
+    { y: 76, k: 0.76, clump: 3, at: { right: -100, width: 330 }, d: 'M0 30Q80 8 160 20T300 6V400H0Z' },
+  ];
+  return (
+    <div className="side-scene" aria-hidden>
+      <Hang kind={h === 'mixed' ? 'lights' : h} f={faint(t.vines[0], 0.6)} n={7} bloom={faint(t.bloom, 0.6)} style={{ right: -14, width: 118 }} />
+      {banks.map((b, i) => (
+        <div key={i} className="side-bank" style={{ top: `${b.y}%` }}>
+          <Clump f={faint(t.leaves[b.clump], b.k - 0.06)} kind={t.clumps[b.clump]} accents={acc} style={b.at} />
+          <svg viewBox="0 0 300 400" preserveAspectRatio="none"><path d={b.d} fill={faint(t.leaves[b.clump], b.k + 0.08)} /></svg>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** The theme's whole scene, by day or night. Sits behind a row of pots. */
+export function Backdrop({ day = true, still }) {
+  const { theme } = useApp();
+  const t = sceneOf(theme, day), c = t.back, h = t.hang || 'vine';
+  const acc = t.foot.slice(2).map((x) => mix(x, t.base, day ? 0.32 : 0.42));
+  const hang = (i) => (h === 'mixed' ? (i % 2 ? 'lights' : 'vine') : h);
+  return (
+    <div className="backdrop" aria-hidden>
+      {day && t.panes && <svg className="panes" viewBox="0 0 1200 460" preserveAspectRatio="none"><path d="M0 120L300 0M300 120L600 0M600 120L900 0M900 120L1200 0M0 120H1200M0 290H1200M100 120V460M300 120V460M500 120V460M700 120V460M900 120V460M1100 120V460" /></svg>}
+      <Land kind={t.land} c={t.far} />
+      <Clump f={c[0]} kind={t.clumps[0]} accents={acc} style={{ left: '-7%', width: 430 }} />
+      <Clump f={c[1]} kind={t.clumps[1]} accents={acc} style={{ left: '24%', width: 350 }} />
+      <Clump f={c[2]} kind={t.clumps[2]} accents={acc} style={{ left: '46%', width: 360 }} />
+      <Clump f={c[3]} kind={t.clumps[3]} accents={acc} style={{ right: '-6%', width: 470 }} />
+      <Hang kind={hang(0)} f={t.vine[0]} n={5} bloom={t.bloom} style={{ left: '40%', width: 112 }} className="v1" />
+      <Hang kind={hang(1)} f={t.vine[1]} n={h === 'vine' ? 7 : 5} l={30} w={7} bloom={h === 'vine' ? undefined : t.bloom} style={{ left: '50%', width: 92 }} className="v2" />
+      <Hang kind={hang(2)} f={t.vine[2]} n={4} l={32} w={7} bloom={h === 'vine' ? undefined : t.bloom} style={{ left: '70%', width: 84 }} className="v3" />
+      <Hang kind={hang(3)} f={t.vine[3]} n={4} bloom={t.bloom} style={{ right: '13%', width: 112 }} className="v4" />
+      {/* Butterflies and fireflies stay in when it rains. */}
+      {!(still && ['butterflies', 'fireflies', 'pollen', 'stars'].includes(t.drift)) && <Drift kind={t.drift} />}
+    </div>
+  );
+}
+
+/** What hangs along the top edge of pages that have no scene of their own. */
+export const PageVines = () => {
+  const { theme } = useApp();
+  const t = footOf(theme), h = t.hang || 'vine', k = (i) => (h === 'mixed' ? (i % 2 ? 'lights' : 'vine') : h);
+  return (
+    <div className="page-vines" aria-hidden>
+      <Hang kind={k(0)} f={t.vines[0]} n={4} bloom={t.bloom} style={{ right: '36%', width: 108 }} />
+      <Hang kind={k(1)} f={t.vines[1]} n={h === 'vine' ? 5 : 4} l={30} w={7} bloom={h === 'vine' ? undefined : t.bloom} className="v2" style={{ right: '30%', width: 86 }} />
+      <Hang kind={k(2)} f={t.vines[2]} n={3} l={32} w={7} bloom={h === 'vine' ? undefined : t.bloom} style={{ right: '24%', width: 80 }} />
+    </div>
+  );
+};
+
+/** The bank of plants along the bottom of every page. `night` keeps the dark version on the dark pages of light themes. */
+export const JungleFoot = ({ night }) => {
+  const { theme } = useApp();
+  const t = footOf(theme, night), [a, b, c] = t.clumps, acc = t.foot.slice(2);
+  return (
+    <div className="jungle-foot" aria-hidden>
+      <Land kind={t.land === 'rays' ? null : t.land} c={t.far} />
+      <Clump f={t.foot[0]} kind={a} accents={acc} glow={0.14} style={{ left: '-5%', width: 400 }} />
+      <Clump f={t.foot[1]} kind={b} accents={acc} style={{ left: '22%', width: 300 }} />
+      <Clump f={t.foot[2]} kind={c === 'blooms' || c === 'pine' ? 'blade' : c} accents={acc} glow={0.2} style={{ left: '42%', width: 260 }} />
+      <Clump f={t.foot[3]} kind={a === 'kelp' ? 'coral' : a === 'pine' ? 'fern' : a} accents={acc} glow={0.16} style={{ left: '58%', width: 300 }} />
+      <Clump f={t.foot[4]} kind={t.clumps[3]} accents={acc} glow={0.14} style={{ right: '-4%', width: 420 }} />
+    </div>
+  );
+};
+
+/** Two clumps in the theme's colours, for small dark corners such as the sidebar. */
+export const Corner = ({ left, right }) => {
+  const { theme } = useApp();
+  const t = footOf(theme, true), acc = t.foot.slice(2);
+  return <><Clump f={t.foot[0]} kind={t.clumps[0]} accents={acc} glow={0.2} style={left} /><Clump f={t.foot[2]} kind={t.clumps[2] === 'pine' ? 'blade' : t.clumps[2]} accents={acc} glow={0.2} style={right} /></>;
+};
