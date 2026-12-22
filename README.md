@@ -52,3 +52,53 @@ npm run dev:server          # API on http://localhost:8080
 npm run dev:web             # app on http://localhost:5173 (proxies /api)
 ```
 
+Or build once and serve everything from the API: `npm run build && npm start`, then open http://localhost:8080.
+
+Everything works without an API key (see Free mode). The first start downloads the offline plant model in the background. Session secrets and VAPID keys are generated on first start and stored in the database, unless you set them in `.env`.
+
+Push notifications need HTTPS (localhost counts as secure for testing in Chrome and Edge). On iPhone and iPad, push works once the app is added to the home screen (iOS 16.4+).
+
+## Tests
+
+```bash
+npm test
+```
+
+Covers the soil texture classifier, timezone handling for reminders, the default care schedule, weather warnings and quiet hours.
+
+## How the AI is used
+
+- Identification, spot checks, health checks and profiles for plants added by name use Claude with JSON-schema structured outputs, so the app always gets the fields it expects. They run at `high` effort because accuracy matters more than speed.
+- Fern runs a tool-use loop on the server. Tools read and update only the current garden, and inputs are validated before they run. Replies stream to the browser over Server-Sent Events.
+- Requests opt into server-side refusal fallbacks (`fallbacks: "default"`).
+- Each account is limited to `AI_CALLS_PER_HOUR` AI requests (default 40).
+
+## Project layout
+
+```
+server/src/
+  index.js       app, notifications and push routes, static hosting
+  auth.js        accounts and sessions (scrypt + JWT cookie)
+  gardens.js     gardens, members, invites, weather, progress
+  plants.js      plants, care tasks, journal
+  ai.js          Claude calls: identify, spot check, health check
+  freeId.js      free identification: Pl@ntNet, offline model, care library, Wikipedia
+  localModel.js  offline plant recognition (Transformers.js + ONNX)
+  careLibrary.js care data for common plants
+  freeSite.js    no-key spot check
+  freeHealth.js  no-key health check
+  freeFern.js    built-in Fern
+  photoStats.js  rough photo brightness and colour readings
+  aiRoutes.js    photo uploads and AI routes
+  chat.js        Fern: streaming chat with garden tools
+  progress.js    Daily garden snapshots, history for the Progress page, weekly recap
+  sowing.js      Sowing calendar from local climate normals
+  scheduler.js   reminders, weather-aware rescheduling, alerts
+  weather.js     Open-Meteo, SoilGrids, geocoding
+  notify.js      inbox, Web Push, email, quiet hours
+web/src/
+  pages/         Today, Plants, Plant, Identify, Spot check, Chat, Garden, Progress, Sowing calendar, Settings, Inbox
+  components/    shared UI, care guide, tasks, add-plant sheet
+```
+
+See [DEPLOY.md](DEPLOY.md) to put it online.
